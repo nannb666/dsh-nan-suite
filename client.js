@@ -192,7 +192,7 @@ window.__ModuleLoader__.load({
     }
 
     const PANEL_CSS = `
-      .nan-root { max-width: 920px; margin: 0 auto; padding: 28px 24px 96px; color: var(--dsw-alias-label-primary); font-size: 14px; }
+      .nan-root { box-sizing: border-box; height: calc(100vh - 48px); height: calc(100dvh - 48px); max-width: 920px; margin: 0 auto; padding: 28px 24px 96px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; color: var(--dsw-alias-label-primary); font-size: 14px; }
       .nan-head { margin-bottom: 18px; }
       .nan-title { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.3; }
       .nan-sub { margin: 6px 0 0; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
