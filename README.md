@@ -2,6 +2,8 @@
 
 > 给 DeepSeek Harness Web GUI 的六项增强，全部在侧边栏的「楠」面板里开关和调参，装完默认全开。
 
+![楠面板](docs/panel.png)
+
 ## 功能
 
 ### 1. 工具调用行配色
