@@ -519,10 +519,13 @@ window.__ModuleLoader__.load({
       const cfg = useFormValue(form)
       const set = (field, value) => { void form.set(field, value) }
       const applyPreset = (preset) => {
+        const ops = []
         Object.keys(preset.light).forEach((key) => {
-          set('light' + key.charAt(0).toUpperCase() + key.slice(1), preset.light[key])
-          set('dark' + key.charAt(0).toUpperCase() + key.slice(1), preset.dark[key])
+          const field = key.charAt(0).toUpperCase() + key.slice(1)
+          ops.push({ op: 'set', path: ['light' + field], value: preset.light[key] })
+          ops.push({ op: 'set', path: ['dark' + field], value: preset.dark[key] })
         })
+        void form.mutate(ops)
       }
       if (!cfg || cfg.colorsEnabled === undefined) {
         return h('div', { className: 'nan-root' }, h('p', { className: 'nan-sub' }, '正在读取配置…'))
@@ -606,8 +609,9 @@ window.__ModuleLoader__.load({
           h('span', null, '配置保存在 DSH 用户设置里，手机和电脑共用一套。'),
           h('button', {
             type: 'button', className: 'nan-btn', onClick: () => {
-              const defaults = DEFAULT_CONFIG
-              Object.keys(defaults).forEach((key) => set(key, defaults[key]))
+              void form.mutate(Object.keys(DEFAULT_CONFIG).map((key) => ({
+                op: 'set', path: [key], value: DEFAULT_CONFIG[key]
+              })))
             }
           }, '恢复默认')))
     }
@@ -672,7 +676,7 @@ window.__ModuleLoader__.load({
       form.subscribe(sync)
       sync()
 
-      startLangIcons({})
+      startLangIcons(runtimeConfig)
       installEnterNewline(() => runtimeConfig)
       installRefresh(() => runtimeConfig)
       startQuestionCache(() => runtimeConfig)
