@@ -1,0 +1,6 @@
+# dsh-nan-suite bundle layer — 安装后由 profile 的 bundle 列表加载。
+# 一行同时启用 Host 端（index.js：配置 schema、URL.canParse 首页注入）
+# 和 Web 客户端（client.js：侧边栏「楠」面板与六项增强功能）。
+- insert:
+    - id: dsh-nan-suite
+      name: dsh-nan-suite
