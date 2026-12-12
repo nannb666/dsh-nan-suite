@@ -911,17 +911,19 @@ window.__ModuleLoader__.load({
               const rowText = row.getAttribute('aria-label') || row.textContent || ''
               let entry = null
               try {
-                // 列表快照里各会话的 subagentCatalog 投影按 name 匹配这一行
+                // 会话列表行里带着投影值（含 subagentCatalog），按 name 匹配这一行
                 const list = ctx.sessions.list.getSnapshot()
+                const catalogs = []
+                for (const item of list.items || []) {
+                  const catalog = item.projectionValues && item.projectionValues.subagentCatalog
+                  if (Array.isArray(catalog)) catalogs.push(...catalog)
+                }
                 for (const sessionRow of Object.values(list.projectionsBySession || {})) {
                   const catalog = sessionRow.values && sessionRow.values.subagentCatalog
-                  if (!Array.isArray(catalog)) continue
-                  const found = catalog.find((item) => item && item.name && rowText.indexOf(item.name) !== -1)
-                  if (found) {
-                    entry = found
-                    break
-                  }
+                  if (Array.isArray(catalog)) catalogs.push(...catalog)
                 }
+                const found = catalogs.find((item) => item && item.name && rowText.indexOf(item.name) !== -1)
+                if (found) entry = found
               } catch (error) {
                 entry = null
               }
