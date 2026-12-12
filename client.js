@@ -906,11 +906,25 @@ window.__ModuleLoader__.load({
           // 子智能体目录列表（点击顶部智能体按钮弹出）每行显示该子智能体实际记录的模型
           const panel = document.querySelector('[data-subagent-panel]')
           if (panel) {
-            const entries = await readSubagentCatalog(currentParentId())
             const rows = Array.prototype.slice.call(panel.querySelectorAll('[role="treeitem"]'))
             for (const row of rows) {
               const rowText = row.getAttribute('aria-label') || row.textContent || ''
-              const entry = entries.find((item) => item && item.name && rowText.indexOf(item.name) !== -1)
+              let entry = null
+              try {
+                // 列表快照里各会话的 subagentCatalog 投影按 name 匹配这一行
+                const list = ctx.sessions.list.getSnapshot()
+                for (const sessionRow of Object.values(list.projectionsBySession || {})) {
+                  const catalog = sessionRow.values && sessionRow.values.subagentCatalog
+                  if (!Array.isArray(catalog)) continue
+                  const found = catalog.find((item) => item && item.name && rowText.indexOf(item.name) !== -1)
+                  if (found) {
+                    entry = found
+                    break
+                  }
+                }
+              } catch (error) {
+                entry = null
+              }
               const childSelection = entry ? await readSelection(entry.id) : null
               const text = childSelection ? await displayText(childSelection) : '未记录'
               let tag = row.querySelector('[data-nan-subagent-list-model]')
