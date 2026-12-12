@@ -163,26 +163,68 @@ export function apply(ctx, config) {
     table.push({ kind: 'script', placement: 'head', text: URL_POLYFILL })
   })
 
-  // 子智能体强制模型：把配置写进 profile 的 cordis.patch.yml（只管理带标记的块）。
-  // 写入后需要重启 dsh 才会被工具加载。
-  ctx.inject(['settings'], (child) => {
-    let timer
-    const write = () => {
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        try {
-          writeSubagentModelPatch(
-            config.subagentModelEnabled.get(),
-            config.subagentProvider.get(),
-            config.subagentModel.get(),
-            config.subagentEffort.get()
-          )
-        } catch (error) {
-          child.logger.warn('nan-suite: write subagent model patch failed: %s', error && error.message ? error.message : error)
-        }
-      }, 300)
+  // 旧的 profile 工具行覆盖块已弃用，启动时清理掉（改用 agent preset 覆盖）。
+  try {
+    writeSubagentModelPatch(false, '', '', '')
+  } catch (error) {
+    ctx.logger.warn('nan-suite: clean legacy patch block failed: %s', error && error.message ? error.message : error)
+  }
+
+  // 子智能体强制模型：改 agent preset（preset-standard）里 delegation 组内
+  // tool-subagent / tool-subagent-fork 的 agentOptions，写入 profile 配置。
+  // 这是 DSH 实际加载工具实例的位置；顶层工具行覆盖不会生效。
+  ctx.inject(['configEditor'], (child) => {
+    let applying = false
+    const applyPresetDefaults = async () => {
+      if (applying) return
+      const enabled = config.subagentModelEnabled.get()
+      const provider = config.subagentProvider.get()
+      const model = config.subagentModel.get()
+      const effort = config.subagentEffort.get()
+      applying = true
+      try {
+        const row = child.configEditor.configuration().find((item) => item.entry && item.entry.options && item.entry.options.id === 'preset-standard')
+        if (!row) return
+        const current = row.entry.options.config || {}
+        if (!Array.isArray(current.plugins)) return
+        let changed = false
+        const plugins = current.plugins.map((plugin) => {
+          if (!plugin || plugin.id !== 'delegation' || !Array.isArray(plugin.config)) return plugin
+          const configs = plugin.config.map((tool) => {
+            if (!tool || (tool.id !== 'tool-subagent' && tool.id !== 'tool-subagent-fork')) return tool
+            const configValue = tool.config || {}
+            const has = configValue.agentOptions && configValue.agentOptions.provider
+            let agentOptions
+            if (enabled && provider && model) {
+              agentOptions = { provider, model, ...(effort ? { reasoningEffort: effort } : {}) }
+            } else if (!has) {
+              return tool
+            } else {
+              agentOptions = undefined
+            }
+            const next = { ...configValue }
+            if (agentOptions) next.agentOptions = agentOptions
+            else delete next.agentOptions
+            changed = true
+            return { ...tool, config: next }
+          })
+          return { ...plugin, config: configs }
+        })
+        if (!changed) return
+        await child.configEditor.edit(row.entry, (configValue) => ({ ...configValue, plugins }))
+        child.logger.info('nan-suite: updated preset-standard subagent agentOptions')
+      } catch (error) {
+        child.logger.warn('nan-suite: update preset-standard failed: %s', error && error.message ? error.message : error)
+      } finally {
+        applying = false
+      }
     }
-    write()
-    child.on('settings/document-updated', write)
+    let timer
+    const schedule = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => { void applyPresetDefaults() }, 300)
+    }
+    schedule()
+    child.on('settings/document-updated', schedule)
   })
 }
