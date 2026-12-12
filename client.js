@@ -547,9 +547,44 @@ window.__ModuleLoader__.load({
         ))
     }
 
-    function Panel({ form }) {
+    function Panel({ form, loadModels }) {
       const cfg = useFormValue(form)
       const set = (field, value) => { void form.set(field, value) }
+      const [catalog, setCatalog] = React.useState(null)
+      const [catalogError, setCatalogError] = React.useState('')
+      React.useEffect(() => {
+        let alive = true
+        loadModels().then((value) => { if (alive) setCatalog(value) }).catch((error) => {
+          if (alive) setCatalogError(String(error && error.message ? error.message : error))
+        })
+        return () => { alive = false }
+      }, [])
+      const subagentKey = cfg.subagentProvider && cfg.subagentModel
+        ? cfg.subagentProvider + '::' + cfg.subagentModel
+        : ''
+      const subagentGroup = catalog && catalog.groups
+        ? catalog.groups.find((group) => group.id === cfg.subagentProvider)
+        : undefined
+      const subagentModel = subagentGroup
+        ? subagentGroup.models.find((model) => model.id === cfg.subagentModel)
+        : undefined
+      const subagentEfforts = (subagentModel && subagentModel.reasoning && subagentModel.reasoning.efforts) || []
+      const selectSubagentModel = (value) => {
+        if (!value) {
+          form.mutate([
+            { op: 'set', path: ['subagentProvider'], value: '' },
+            { op: 'set', path: ['subagentModel'], value: '' },
+            { op: 'set', path: ['subagentEffort'], value: '' }
+          ])
+          return
+        }
+        const parts = value.split('::')
+        form.mutate([
+          { op: 'set', path: ['subagentProvider'], value: parts[0] },
+          { op: 'set', path: ['subagentModel'], value: parts.slice(1).join('::') },
+          { op: 'set', path: ['subagentEffort'], value: '' }
+        ])
+      }
       const applyPreset = (preset) => {
         const ops = []
         Object.keys(preset.light).forEach((key) => {
@@ -580,6 +615,29 @@ window.__ModuleLoader__.load({
             h(Switch, { checked: !!cfg.refreshEnabled, label: '切后台刷新', onChange: (v) => set('refreshEnabled', v) })),
           h(Row, { title: 'URL.canParse 兼容', desc: 'iOS Safari 16.x 缺少的 API，由 Host 在首页注入，关闭后需刷新页面。' },
             h(Switch, { checked: !!cfg.polyfillEnabled, label: 'URL.canParse 兼容', onChange: (v) => set('polyfillEnabled', v) }))),
+
+        h(Section, { title: '子智能体模型（强制）', desc: '开启后所有新建子智能体只能用这里选定的模型和思考等级，模型自己无法换模型。' },
+          h(Row, { title: '启用', desc: '默认关闭；关闭后子智能体沿用父对话的模型。' },
+            h(Switch, { checked: !!cfg.subagentModelEnabled, label: '强制子智能体模型', onChange: (v) => set('subagentModelEnabled', v) })),
+          h(Row, { title: '模型', desc: catalogError ? '模型列表读取失败：' + catalogError : '子智能体只能用这个模型。' },
+            h('select', {
+              className: 'nan-input',
+              value: subagentKey,
+              onChange: (event) => selectSubagentModel(event.target.value)
+            },
+              h('option', { value: '' }, catalog ? '请选择模型' : '正在读取模型列表…'),
+              (catalog && catalog.groups ? catalog.groups : []).flatMap((group) => group.models.map((model) => h('option', {
+                key: group.id + '::' + model.id,
+                value: group.id + '::' + model.id
+              }, group.name + ' / ' + model.name))))),
+          h(Row, { title: '思考等级', desc: '子智能体的推理强度；「模型默认」跟随模型自己的默认值。' },
+            h('select', {
+              className: 'nan-input',
+              value: cfg.subagentEffort || '',
+              onChange: (event) => set('subagentEffort', event.target.value)
+            },
+              h('option', { value: '' }, '模型默认'),
+              subagentEfforts.map((effort) => h('option', { key: effort.id, value: effort.id }, effort.name))))),
 
         h(Section, { title: '工具行配色', desc: '动作名、图标、路径、文件大小、+N / −N 都能单独调；亮色和暗色各一套。' },
           h('div', { className: 'nan-row' },
@@ -688,6 +746,10 @@ window.__ModuleLoader__.load({
       hiddenThresholdSec: 30,
       stuckCheckSec: 5,
       stuckTickMs: 500,
+      subagentModelEnabled: false,
+      subagentProvider: '',
+      subagentModel: '',
+      subagentEffort: '',
       polyfillEnabled: true
     }
 
@@ -695,9 +757,42 @@ window.__ModuleLoader__.load({
      * 四、插件入口
      * ============================================================ */
 
+    // ---- 子智能体页面：显示当前模型与思考等级 ----
+    function startSubagentModelBadge() {
+      const render = () => {
+        const action = document.querySelector('[data-subagent-action]')
+        if (!action || !action.parentElement) return
+        const holder = action.parentElement
+        if (holder.querySelector('[data-nan-subagent-model]')) return
+        const selector = document.querySelector('button[aria-label^="Select model"]')
+        if (!selector) return
+        const aria = selector.getAttribute('aria-label') || ''
+        const match = aria.match(/current ([^,]+?)(?:, reasoning effort ([^,]+))?$/)
+        if (!match) return
+        const badge = document.createElement('span')
+        badge.setAttribute('data-nan-subagent-model', '')
+        badge.textContent = match[2] ? match[1] + ' · ' + match[2] : match[1]
+        badge.style.cssText = 'display:inline-flex;align-items:center;height:20px;padding:0 7px;'
+          + 'border:0.5px solid var(--dsw-alias-border-l2);border-radius:999px;'
+          + 'color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1;white-space:nowrap;'
+          + 'margin-left:6px;'
+        holder.appendChild(badge)
+      }
+      if (typeof MutationObserver !== 'function') return
+      new MutationObserver(render).observe(document.body, { childList: true, subtree: true })
+      render()
+    }
+
     function apply(ctx) {
       installPanelStyles()
       const form = ctx.configForms.get(NS)
+      const loadModels = async () => {
+        const response = await ctx.remote.session.modelCatalog()
+        if (!response || response.ok !== true) {
+          throw new Error(response && response.error && response.error.message ? response.error.message : '模型目录不可用')
+        }
+        return response.value
+      }
 
       // 配置订阅：任何一项改了都重新应用样式/图标
       const sync = () => {
@@ -712,11 +807,12 @@ window.__ModuleLoader__.load({
       installEnterNewline(() => runtimeConfig)
       installRefresh(() => runtimeConfig)
       startQuestionCache(() => runtimeConfig)
+      startSubagentModelBadge()
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
         key: PANEL_ID,
-        inject: () => ({ form })
+        inject: () => ({ form, loadModels })
       }, Panel))
 
       ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
@@ -1350,7 +1446,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'configForms'],
+      inject: ['slots', 'configForms', 'remote', 'remote.session'],
       apply
     }
   }
