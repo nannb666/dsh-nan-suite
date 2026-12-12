@@ -232,4 +232,27 @@ export function apply(ctx, config) {
     schedule()
     child.on('settings/document-updated', schedule)
   })
+
+  // 已创建/运行中的子智能体：每 2 秒检查一次，把模型选择切到配置值（下一步生效）。
+  ctx.inject(['agents'], (child) => {
+    const applyToRunning = () => {
+      if (!config.subagentModelEnabled.get()) return
+      const provider = config.subagentProvider.get()
+      const model = config.subagentModel.get()
+      if (!provider || !model) return
+      const effort = config.subagentEffort.get()
+      for (const agent of child.agents.list()) {
+        try {
+          const header = agent.session && agent.session.header
+          if (!header || (header.origin !== 'subagent' && header.parentSession === undefined)) continue
+          agent.model.select({ provider, model, ...(effort ? { reasoningEffort: effort } : {}) })
+        } catch (error) {
+          // 已释放的 Agent 取不到 model，忽略
+        }
+      }
+    }
+    const timer = setInterval(applyToRunning, 2000)
+    child.effect(() => () => clearInterval(timer))
+    applyToRunning()
+  })
 }
