@@ -772,8 +772,9 @@ window.__ModuleLoader__.load({
         rendering = true
         try {
           const lineage = document.querySelector('[data-slot="conversation.session.header.lineage"]')
+          const action = lineage ? lineage.querySelector('[data-subagent-action]') : null
           const existing = document.querySelector('[data-nan-subagent-model]')
-          if (!lineage) {
+          if (!lineage || !action) {
             if (existing) existing.remove()
             return
           }
@@ -806,7 +807,6 @@ window.__ModuleLoader__.load({
           const composer = document.querySelector('[data-composer-card]')
             || document.querySelector('[data-slot="conversation.composer.bar"]')
             || document.querySelector('[role="status"]')
-          const action = lineage.querySelector('[data-subagent-action]')
           const host = composer ? composer.parentElement : action ? action.parentElement : null
           if (!host) return
           let card = existing
