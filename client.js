@@ -778,8 +778,19 @@ window.__ModuleLoader__.load({
         const row = document.querySelector('[data-row-key^="session:"][aria-selected="true"]')
         return row ? (row.getAttribute('data-row-key') || '').slice('session:'.length) : ''
       }
-      const readSelection = (sessionId) => {
+      const projectionReady = new Set()
+      const ensureProjections = async (sessionId) => {
+        if (!sessionId || projectionReady.has(sessionId)) return
+        try {
+          await ctx.sessions.refreshProjections(sessionId)
+          projectionReady.add(sessionId)
+        } catch (error) {
+          // 会话未 retain 或尚未加载时忽略，下一轮再试
+        }
+      }
+      const readSelection = async (sessionId) => {
         if (!sessionId) return null
+        await ensureProjections(sessionId)
         try {
           const session = ctx.sessions.get(sessionId)
           if (!session) return null
@@ -825,7 +836,7 @@ window.__ModuleLoader__.load({
             : (cfg.subagentBadgeLight || '#16A34A')
           // 实际读取子会话记录的模型选择，不拿配置值冒充
           const sessionId = currentSessionId()
-          const selection = readSelection(sessionId)
+          const selection = await readSelection(sessionId)
           const value = selection ? await displayText(selection) : '未记录'
           // 输入框上方优先；子智能体是只读 composer，没有完整卡片时依次退回 slot / 只读提示 / 标题行
           const composer = document.querySelector('[data-composer-card]')
@@ -866,7 +877,9 @@ window.__ModuleLoader__.load({
           if (panel) {
             let entries = []
             try {
-              const parent = ctx.sessions.get(currentSessionId())
+              const parentId = currentSessionId()
+              await ensureProjections(parentId)
+              const parent = ctx.sessions.get(parentId)
               const catalog = parent ? parent.projections.faceOf('subagentCatalog').getSnapshot() : null
               entries = Array.isArray(catalog)
                 ? catalog
@@ -878,7 +891,7 @@ window.__ModuleLoader__.load({
             for (const row of rows) {
               const rowText = row.getAttribute('aria-label') || row.textContent || ''
               const entry = entries.find((item) => item && item.name && rowText.indexOf(item.name) !== -1)
-              const childSelection = entry ? readSelection(entry.id) : null
+              const childSelection = entry ? await readSelection(entry.id) : null
               const text = childSelection ? await displayText(childSelection) : '未记录'
               let tag = row.querySelector('[data-nan-subagent-list-model]')
               if (!tag) {
