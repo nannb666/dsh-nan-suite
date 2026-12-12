@@ -914,6 +914,13 @@ window.__ModuleLoader__.load({
                 // 会话列表行里带着投影值（含 subagentCatalog），按 name 匹配这一行
                 const list = ctx.sessions.list.getSnapshot()
                 const catalogs = []
+                try {
+                  const parent = ctx.sessions.get(currentParentId())
+                  const direct = parent ? parent.projections.faceOf('subagentCatalog').getSnapshot() : null
+                  if (Array.isArray(direct)) catalogs.push(...direct)
+                } catch (error) {
+                  // 当前会话未 attach 时忽略
+                }
                 for (const item of list.items || []) {
                   const catalog = item.projectionValues && item.projectionValues.subagentCatalog
                   if (Array.isArray(catalog)) catalogs.push(...catalog)
