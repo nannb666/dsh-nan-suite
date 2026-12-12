@@ -778,27 +778,38 @@ window.__ModuleLoader__.load({
         const row = document.querySelector('[data-row-key^="session:"][aria-selected="true"]')
         return row ? (row.getAttribute('data-row-key') || '').slice('session:'.length) : ''
       }
-      const projectionReady = new Set()
-      const ensureProjections = async (sessionId) => {
-        if (!sessionId || projectionReady.has(sessionId)) return
-        try {
-          await ctx.sessions.refreshProjections(sessionId)
-          projectionReady.add(sessionId)
-        } catch (error) {
-          // 会话未 retain 或尚未加载时忽略，下一轮再试
-        }
-      }
+      const selectionCache = new Map()
       const readSelection = async (sessionId) => {
         if (!sessionId) return null
-        await ensureProjections(sessionId)
+        if (selectionCache.has(sessionId)) return selectionCache.get(sessionId)
+        let reference = null
         try {
-          const session = ctx.sessions.get(sessionId)
-          if (!session) return null
-          const face = session.projections.faceOf('modelSelection')
+          // retain 会打开会话并加载投影，读到的就是该会话实际记录的模型选择
+          reference = ctx.sessions.retain(sessionId, { source: 'controllerOperation' })
+          const binding = await reference.ready
+          const face = binding.session.projections.faceOf('modelSelection')
           const view = face.getSnapshot()
-          return view && (view.next || view.lastUsed) ? (view.next || view.lastUsed) : null
+          const selection = view && (view.next || view.lastUsed) ? (view.next || view.lastUsed) : null
+          if (selection) selectionCache.set(sessionId, selection)
+          return selection
         } catch (error) {
           return null
+        } finally {
+          if (reference) reference.release()
+        }
+      }
+      const readSubagentCatalog = async (parentId) => {
+        if (!parentId) return []
+        let reference = null
+        try {
+          reference = ctx.sessions.retain(parentId, { source: 'controllerOperation' })
+          const binding = await reference.ready
+          const value = binding.session.projections.faceOf('subagentCatalog').getSnapshot()
+          return Array.isArray(value) ? value : value && Array.isArray(value.entries) ? value.entries : []
+        } catch (error) {
+          return []
+        } finally {
+          if (reference) reference.release()
         }
       }
       const displayText = async (selection) => {
@@ -875,18 +886,7 @@ window.__ModuleLoader__.load({
           // 子智能体目录列表（点击顶部智能体按钮弹出）每行显示该子智能体实际记录的模型
           const panel = document.querySelector('[data-subagent-panel]')
           if (panel) {
-            let entries = []
-            try {
-              const parentId = currentSessionId()
-              await ensureProjections(parentId)
-              const parent = ctx.sessions.get(parentId)
-              const catalog = parent ? parent.projections.faceOf('subagentCatalog').getSnapshot() : null
-              entries = Array.isArray(catalog)
-                ? catalog
-                : catalog && Array.isArray(catalog.entries) ? catalog.entries : []
-            } catch (error) {
-              entries = []
-            }
+            const entries = await readSubagentCatalog(currentSessionId())
             const rows = Array.prototype.slice.call(panel.querySelectorAll('[role="treeitem"]'))
             for (const row of rows) {
               const rowText = row.getAttribute('aria-label') || row.textContent || ''
