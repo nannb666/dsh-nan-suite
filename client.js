@@ -914,20 +914,22 @@ window.__ModuleLoader__.load({
                 // 会话列表行里带着投影值（含 subagentCatalog），按 name 匹配这一行
                 const list = ctx.sessions.list.getSnapshot()
                 const catalogs = []
+                const pushCatalog = (catalog) => {
+                  if (Array.isArray(catalog)) catalogs.push(...catalog)
+                  else if (catalog && Array.isArray(catalog.entries)) catalogs.push(...catalog.entries)
+                }
                 try {
                   const parent = ctx.sessions.get(currentParentId())
                   const direct = parent ? parent.projections.faceOf('subagentCatalog').getSnapshot() : null
-                  if (Array.isArray(direct)) catalogs.push(...direct)
+                  pushCatalog(direct)
                 } catch (error) {
                   // 当前会话未 attach 时忽略
                 }
                 for (const item of list.items || []) {
-                  const catalog = item.projectionValues && item.projectionValues.subagentCatalog
-                  if (Array.isArray(catalog)) catalogs.push(...catalog)
+                  pushCatalog(item.projectionValues && item.projectionValues.subagentCatalog)
                 }
                 for (const sessionRow of Object.values(list.projectionsBySession || {})) {
-                  const catalog = sessionRow.values && sessionRow.values.subagentCatalog
-                  if (Array.isArray(catalog)) catalogs.push(...catalog)
+                  pushCatalog(sessionRow.values && sessionRow.values.subagentCatalog)
                 }
                 const found = catalogs.find((item) => item && item.name && rowText.indexOf(item.name) !== -1)
                 if (found) entry = found
