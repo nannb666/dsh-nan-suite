@@ -1489,7 +1489,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'configForms', 'remote'],
+      inject: ['slots', 'configForms', 'remote', 'remote.session'],
       apply
     }
   }
