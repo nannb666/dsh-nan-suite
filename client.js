@@ -225,6 +225,30 @@ window.__ModuleLoader__.load({
       .nan-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
       .nan-note { margin-top: 6px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
       .nan-warn { color: var(--dsw-alias-state-error-primary); }
+
+      /* ---- 移动端兼容：Safari 不支持 CSS Anchor Positioning 时的兜底 ----
+         模型菜单和子智能体面板都靠 anchor()/position-anchor 定位；
+         iOS Safari 17 及以下不支持，会掉到 left:12px/top:12px 或视口底部。
+         这里在不支持的环境里统一改成底部弹出，全宽、可滚动。 */
+      @supports not (position-anchor: --x) {
+        div[style*="--dsh-model-anchor"],
+        [data-subagent-panel] {
+          position: fixed !important;
+          top: auto !important;
+          left: 12px !important;
+          right: 12px !important;
+          bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+          width: calc(100vw - 24px) !important;
+          min-width: 0 !important;
+          max-width: none !important;
+          max-height: min(60dvh, 420px) !important;
+          margin: 0 !important;
+          z-index: 1200 !important;
+        }
+        [data-subagent-panel] {
+          max-height: min(70dvh, 560px) !important;
+        }
+      }
     `
 
     // ---- 工具行配色 CSS ----
@@ -347,6 +371,19 @@ window.__ModuleLoader__.load({
           /* 不支持覆盖事件属性时保持 DSH 原行为 */
         }
       }, true)
+    }
+
+    // ---- 推理等级菜单：隐藏 Default 项 ----
+    function startEffortDefaultHider() {
+      const hide = () => {
+        document.querySelectorAll('div[style*="--dsh-model-anchor"] button').forEach((btn) => {
+          const text = (btn.textContent || '').trim()
+          if (text === 'Default' || text === '提供方默认' || text === '默认') btn.style.display = 'none'
+        })
+      }
+      if (typeof MutationObserver !== 'function') return
+      new MutationObserver(hide).observe(document.body, { childList: true, subtree: true })
+      hide()
     }
 
     // ---- 切后台刷新 ----
@@ -680,6 +717,7 @@ window.__ModuleLoader__.load({
       installEnterNewline(() => runtimeConfig)
       installRefresh(() => runtimeConfig)
       startQuestionCache(() => runtimeConfig)
+      startEffortDefaultHider()
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
