@@ -104,4 +104,30 @@ export function apply(ctx, config) {
     if (!config.polyfillEnabled.get()) return
     table.push({ kind: 'script', placement: 'head', text: URL_POLYFILL })
   })
+
+  // 把「楠」面板配置的默认思考等级同步到 DSH 的默认模型选择：
+  // 这样新开会话时模型自带 effort，而不是显示 Default。
+  ctx.inject(['agentDefaultModel'], (child) => {
+    const applyDefaults = async () => {
+      const raw = config.modelDefaults.get()
+      if (!raw) return
+      let parsed
+      try {
+        parsed = JSON.parse(raw)
+      } catch (error) {
+        return
+      }
+      if (!parsed || typeof parsed !== 'object') return
+      const current = child.agentDefaultModel.currentSelection()
+      const effort = parsed[current.provider + '::' + current.model]
+      if (!effort || effort === current.reasoningEffort) return
+      try {
+        await child.agentDefaultModel.saveSelection({ ...current, reasoningEffort: effort })
+      } catch (error) {
+        // 没有配置编辑器时保持原样
+      }
+    }
+    void applyDefaults()
+    child.on('settings/document-updated', () => { void applyDefaults() })
+  })
 }
