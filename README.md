@@ -54,6 +54,16 @@ DSH 原生是 Enter 发送、Shift+Enter 换行，设置里没有「Enter 换行
 
 iOS Safari 16.x 没有 `URL.canParse` / `URL.parse`，DSH 渲染聊天正文时会直接抛错。插件由 Host 端在首页 `<head>` 注入补丁，赶在 Web 客户端启动之前执行，不覆盖浏览器自带的实现。
 
+### 7. 子智能体模型（强制）
+
+面板选择模型和思考等级后，插件把 `tool-subagent` / `tool-subagent-fork` 的 `agentOptions` 写入 profile 的 `cordis.patch.yml`（带标记块，写前备份为 `.nan-backup`）。**重启 dsh 后**所有新建子智能体固定使用该模型；关闭开关会移除标记块，同样需要重启恢复。
+
+> 这是静态配置覆盖，不是运行时热切换：DSH 没有给插件暴露修改子智能体工具默认模型的 API，只能在 profile 配置层覆盖。
+
+### 8. 子智能体模型显示
+
+子智能体对话页输入框上方显示卡片，团队任务列表每行也显示该子智能体实际记录的模型和思考等级，颜色可按亮色/暗色主题配置。数据从会话的 `modelSelection` 投影读取，不是插件配置值。
+
 ## 移动端适配
 
 - iOS Safari 不支持 CSS Anchor Positioning，模型/推理菜单和子智能体面板会错位（跑到左上角或页面最底部）。插件在不支持的环境里统一改成底部弹出、全宽、可滚动；

@@ -7,6 +7,9 @@
  * 2. 在首页注入 URL.canParse / URL.parse 兼容补丁，赶在 Web 客户端启动之前执行，
  *    这样 iOS Safari 16.x 上打开 DSH 不会因为缺少这两个 API 而崩掉聊天渲染。
  */
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import z from '@deepseek-ai/schemastery'
 
 /** URL.canParse / URL.parse 兼容补丁：只在缺失时补，不覆盖浏览器自带的实现。 */
@@ -31,6 +34,53 @@ const URL_POLYFILL = `(() => {
     }
   }
 })()`
+
+const PROFILE_PATCH_MARKER = '# nan-suite: subagent-model-force (auto-generated; delete this block to revert)'
+
+/**
+ * 把子智能体强制模型写进 profile 的 cordis.patch.yml。
+ * 只管理带标记的块，其他内容原样保留；写前备份，写后不做热重载（需重启 dsh）。
+ * @param enabled - 是否启用强制模型。
+ * @param provider - 子智能体使用的 provider。
+ * @param model - 子智能体使用的模型。
+ * @param effort - 思考等级；空字符串表示模型默认。
+ */
+function writeSubagentModelPatch(enabled, provider, model, effort) {
+  const profilePatch = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'cordis.patch.yml')
+  if (!existsSync(profilePatch)) return
+  const original = readFileSync(profilePatch, 'utf8')
+  const markerIndex = original.indexOf(PROFILE_PATCH_MARKER)
+  const base = markerIndex === -1 ? original : original.slice(0, markerIndex).replace(/\s+$/, '') + '\n'
+  let next = base
+  if (enabled && provider && model) {
+    const agentOptions = [
+      '      provider: ' + JSON.stringify(provider),
+      '      model: ' + JSON.stringify(model),
+      ...(effort ? ['      reasoningEffort: ' + JSON.stringify(effort)] : [])
+    ].join('\n')
+    next = base + '\n' + PROFILE_PATCH_MARKER + '\n' + [
+      '- id: tool-subagent',
+      '  name: "@deepseek-ai/dsh-tool-subagent"',
+      '  disabled: false',
+      '  config:',
+      '    provider: spawn',
+      '    toolName: subagent',
+      '    agentOptions:',
+      agentOptions,
+      '- id: tool-subagent-fork',
+      '  name: "@deepseek-ai/dsh-tool-subagent"',
+      '  disabled: false',
+      '  config:',
+      '    provider: fork',
+      '    toolName: subagent_fork',
+      '    agentOptions:',
+      agentOptions
+    ].join('\n') + '\n'
+  }
+  if (next === original) return
+  copyFileSync(profilePatch, profilePatch + '.nan-backup')
+  writeFileSync(profilePatch, next, 'utf8')
+}
 
 /**
  * 所有字段都是 volatile：DSH 的 settings 只把 volatile 字段投影成可编辑表单，
@@ -111,5 +161,28 @@ export function apply(ctx, config) {
   ctx.on('webserver/index-inject', (table) => {
     if (!config.polyfillEnabled.get()) return
     table.push({ kind: 'script', placement: 'head', text: URL_POLYFILL })
+  })
+
+  // 子智能体强制模型：把配置写进 profile 的 cordis.patch.yml（只管理带标记的块）。
+  // 写入后需要重启 dsh 才会被工具加载。
+  ctx.inject(['settings'], (child) => {
+    let timer
+    const write = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        try {
+          writeSubagentModelPatch(
+            config.subagentModelEnabled.get(),
+            config.subagentProvider.get(),
+            config.subagentModel.get(),
+            config.subagentEffort.get()
+          )
+        } catch (error) {
+          child.logger.warn('nan-suite: write subagent model patch failed: %s', error && error.message ? error.message : error)
+        }
+      }, 300)
+    }
+    write()
+    child.on('settings/document-updated', write)
   })
 }
