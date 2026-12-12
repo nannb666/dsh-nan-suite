@@ -764,9 +764,50 @@ window.__ModuleLoader__.load({
      * ============================================================ */
 
     // ---- 子智能体页面：显示当前模型与思考等级 ----
-    function startSubagentModelBadge(getConfig, loadModels) {
+    function startSubagentModelBadge(ctx, getConfig, loadModels) {
       let catalogPromise = null
       let rendering = false
+      const currentSessionId = () => {
+        try {
+          const raw = localStorage.getItem('dsh.sessions.current')
+          if (raw) {
+            const id = JSON.parse(raw).sessionId
+            if (id) return id
+          }
+        } catch (error) { /* 忽略 */ }
+        const row = document.querySelector('[data-row-key^="session:"][aria-selected="true"]')
+        return row ? (row.getAttribute('data-row-key') || '').slice('session:'.length) : ''
+      }
+      const readSelection = (sessionId) => {
+        if (!sessionId) return null
+        try {
+          const session = ctx.sessions.get(sessionId)
+          if (!session) return null
+          const face = session.projections.faceOf('modelSelection')
+          const view = face.getSnapshot()
+          return view && (view.next || view.lastUsed) ? (view.next || view.lastUsed) : null
+        } catch (error) {
+          return null
+        }
+      }
+      const displayText = async (selection) => {
+        let name = selection.model
+        let effort = selection.reasoningEffort || ''
+        try {
+          if (!catalogPromise) catalogPromise = loadModels()
+          const catalog = await catalogPromise
+          const group = catalog.groups.find((item) => item.id === selection.provider)
+          const model = group && group.models.find((item) => item.id === selection.model)
+          if (model) name = model.name
+          if (effort && model && model.reasoning) {
+            const found = model.reasoning.efforts.find((item) => item.id === effort)
+            if (found) effort = found.name
+          }
+        } catch (error) {
+          // 名称解析失败时退回 id
+        }
+        return effort ? name + ' · ' + effort : name
+      }
       const render = async () => {
         if (rendering) return
         rendering = true
@@ -779,30 +820,13 @@ window.__ModuleLoader__.load({
             return
           }
           const cfg = getConfig()
-          if (!cfg.subagentModelEnabled || !cfg.subagentProvider || !cfg.subagentModel) {
-            if (existing) existing.remove()
-            return
-          }
-          let name = cfg.subagentModel
-          let effort = cfg.subagentEffort
-          try {
-            if (!catalogPromise) catalogPromise = loadModels()
-            const catalog = await catalogPromise
-            const group = catalog.groups.find((item) => item.id === cfg.subagentProvider)
-            const model = group && group.models.find((item) => item.id === cfg.subagentModel)
-            if (model) name = model.name
-            if (effort && model && model.reasoning) {
-              const found = model.reasoning.efforts.find((item) => item.id === effort)
-              if (found) effort = found.name
-            }
-          } catch (error) {
-            // 名称解析失败时退回 id
-          }
           const color = document.body.hasAttribute('data-ds-dark-theme')
             ? (cfg.subagentBadgeDark || '#22C55E')
             : (cfg.subagentBadgeLight || '#16A34A')
-          const value = effort ? name + ' · ' + effort : name
-          // 优先放在输入框上方（移动端和桌面都显眼），没有 composer 时退回标题行
+          // 实际读取子会话记录的模型选择，不拿配置值冒充
+          const sessionId = currentSessionId()
+          const selection = readSelection(sessionId)
+          const value = selection ? await displayText(selection) : '未记录'
           // 输入框上方优先；子智能体是只读 composer，没有完整卡片时依次退回 slot / 只读提示 / 标题行
           const composer = document.querySelector('[data-composer-card]')
             || document.querySelector('[data-slot="conversation.composer.bar"]')
@@ -837,10 +861,25 @@ window.__ModuleLoader__.load({
             if (valueEl.textContent !== value) valueEl.textContent = value
             valueEl.style.color = color
           }
-          // 子智能体目录列表（点击顶部智能体按钮弹出）每行也显示模型 + 思考等级
+          // 子智能体目录列表（点击顶部智能体按钮弹出）每行显示该子智能体实际记录的模型
           const panel = document.querySelector('[data-subagent-panel]')
           if (panel) {
-            panel.querySelectorAll('[role="treeitem"]').forEach((row) => {
+            let entries = []
+            try {
+              const parent = ctx.sessions.get(currentSessionId())
+              const catalog = parent ? parent.projections.faceOf('subagentCatalog').getSnapshot() : null
+              entries = Array.isArray(catalog)
+                ? catalog
+                : catalog && Array.isArray(catalog.entries) ? catalog.entries : []
+            } catch (error) {
+              entries = []
+            }
+            const rows = Array.prototype.slice.call(panel.querySelectorAll('[role="treeitem"]'))
+            for (const row of rows) {
+              const rowText = row.getAttribute('aria-label') || row.textContent || ''
+              const entry = entries.find((item) => item && item.name && rowText.indexOf(item.name) !== -1)
+              const childSelection = entry ? readSelection(entry.id) : null
+              const text = childSelection ? await displayText(childSelection) : '未记录'
               let tag = row.querySelector('[data-nan-subagent-list-model]')
               if (!tag) {
                 tag = document.createElement('span')
@@ -848,9 +887,9 @@ window.__ModuleLoader__.load({
                 tag.style.cssText = 'margin-left:auto;flex:none;font-size:11px;line-height:16px;white-space:nowrap;'
                 row.appendChild(tag)
               }
-              if (tag.textContent !== value) tag.textContent = value
+              if (tag.textContent !== text) tag.textContent = text
               tag.style.color = color
-            })
+            }
           }
         } finally {
           rendering = false
@@ -886,7 +925,7 @@ window.__ModuleLoader__.load({
       installEnterNewline(() => runtimeConfig)
       installRefresh(() => runtimeConfig)
       startQuestionCache(() => runtimeConfig)
-      startSubagentModelBadge(() => runtimeConfig, loadModels)
+      startSubagentModelBadge(ctx, () => runtimeConfig, loadModels)
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
@@ -1525,7 +1564,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'configForms', 'remote', 'remote.session'],
+      inject: ['slots', 'configForms', 'sessions', 'remote', 'remote.session'],
       apply
     }
   }
