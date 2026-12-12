@@ -85,7 +85,13 @@ export const Config = z.object({
   modelDefaults: z.string().default('').volatile(),
 
   // ---- URL.canParse 兼容补丁 ----
-  polyfillEnabled: z.boolean().default(true).volatile()
+  polyfillEnabled: z.boolean().default(true).volatile(),
+
+  // ---- 子智能体强制模型（默认关） ----
+  subagentModelEnabled: z.boolean().default(false).volatile(),
+  subagentProvider: z.string().default('').volatile(),
+  subagentModel: z.string().default('').volatile(),
+  subagentEffort: z.string().default('').volatile()
 })
 
 /**
@@ -103,5 +109,25 @@ export function apply(ctx, config) {
   ctx.on('webserver/index-inject', (table) => {
     if (!config.polyfillEnabled.get()) return
     table.push({ kind: 'script', placement: 'head', text: URL_POLYFILL })
+  })
+
+  // 强制新建的子智能体使用配置的模型与思考等级：
+  // 子智能体创建后、首个请求前调用 agent.model.select，覆盖继承的父模型。
+  ctx.on('agent/created', ({ agent }) => {
+    if (!config.subagentModelEnabled.get()) return
+    if (!agent || !agent.session || agent.session.origin !== 'subagent') return
+    const provider = config.subagentProvider.get()
+    const model = config.subagentModel.get()
+    if (!provider || !model) return
+    const effort = config.subagentEffort.get()
+    try {
+      agent.model.select({
+        provider,
+        model,
+        ...(effort ? { reasoningEffort: effort } : {})
+      })
+    } catch (error) {
+      ctx.logger.warn('nan-suite: failed to force subagent model: %s', error && error.message ? error.message : error)
+    }
   })
 }
