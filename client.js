@@ -811,6 +811,15 @@ window.__ModuleLoader__.load({
       }
       const readSubagentCatalog = async (parentId) => {
         if (!parentId) return []
+        try {
+          // 列表快照里已经带着已 attach 会话的投影值，优先用这个
+          const list = ctx.sessions.list.getSnapshot()
+          const row = list && list.projectionsBySession ? list.projectionsBySession[parentId] : null
+          const value = row && row.values ? row.values.subagentCatalog : null
+          if (Array.isArray(value)) return value
+        } catch (error) {
+          // 退回 retain 读取
+        }
         let reference = null
         try {
           reference = ctx.sessions.retain(parentId, { source: 'controllerOperation' })
