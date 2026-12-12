@@ -79,6 +79,11 @@ export const Config = z.object({
   stuckCheckSec: z.number().default(5).volatile(),
   stuckTickMs: z.number().default(500).volatile(),
 
+  // ---- 默认模型与思考等级 ----
+  applyModelDefaults: z.boolean().default(true).volatile(),
+  // JSON：{"provider::model": "effortId"}，由「楠」面板写入
+  modelDefaults: z.string().default('').volatile(),
+
   // ---- URL.canParse 兼容补丁 ----
   polyfillEnabled: z.boolean().default(true).volatile()
 })
