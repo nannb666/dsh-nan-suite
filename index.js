@@ -107,7 +107,7 @@ export function apply(ctx, config) {
 
   // 把「楠」面板配置的默认思考等级同步到 DSH 的默认模型选择：
   // 这样新开会话时模型自带 effort，而不是显示 Default。
-  ctx.inject(['agentDefaultModel'], (child) => {
+  ctx.inject(['settings', 'agentDefaultModel'], (child) => {
     const applyDefaults = async () => {
       const raw = config.modelDefaults.get()
       if (!raw) return
@@ -122,9 +122,14 @@ export function apply(ctx, config) {
       const effort = parsed[current.provider + '::' + current.model]
       if (!effort || effort === current.reasoningEffort) return
       try {
-        await child.agentDefaultModel.saveSelection({ ...current, reasoningEffort: effort })
+        await child.settings.update('agent-default-model', {
+          provider: current.provider,
+          model: current.model,
+          reasoningEffort: effort
+        })
+        child.logger.info('nan-suite: applied default effort %s for %s/%s', effort, current.provider, current.model)
       } catch (error) {
-        // 没有配置编辑器时保持原样
+        child.logger.warn('nan-suite: failed to apply default effort: %s', error && error.message ? error.message : error)
       }
     }
     void applyDefaults()
