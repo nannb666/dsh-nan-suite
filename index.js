@@ -91,7 +91,9 @@ export const Config = z.object({
   subagentModelEnabled: z.boolean().default(false).volatile(),
   subagentProvider: z.string().default('').volatile(),
   subagentModel: z.string().default('').volatile(),
-  subagentEffort: z.string().default('').volatile()
+  subagentEffort: z.string().default('').volatile(),
+  subagentBadgeLight: z.string().default('#16A34A').volatile(),
+  subagentBadgeDark: z.string().default('#22C55E').volatile()
 })
 
 /**

@@ -637,7 +637,11 @@ window.__ModuleLoader__.load({
               onChange: (event) => set('subagentEffort', event.target.value)
             },
               h('option', { value: '' }, '模型默认'),
-              subagentEfforts.map((effort) => h('option', { key: effort.id, value: effort.id }, effort.name))))),
+              subagentEfforts.map((effort) => h('option', { key: effort.id, value: effort.id }, effort.name)))),
+          h(Row, { title: '显示颜色', desc: '子智能体页面模型卡片的颜色，亮色/暗色主题各一个。' },
+            h('div', { className: 'nan-grid' },
+              h(ColorField, { label: '亮色主题', value: cfg.subagentBadgeLight, onChange: (v) => set('subagentBadgeLight', v) }),
+              h(ColorField, { label: '暗色主题', value: cfg.subagentBadgeDark, onChange: (v) => set('subagentBadgeDark', v) })))),
 
         h(Section, { title: '工具行配色', desc: '动作名、图标、路径、文件大小、+N / −N 都能单独调；亮色和暗色各一套。' },
           h('div', { className: 'nan-row' },
@@ -750,6 +754,8 @@ window.__ModuleLoader__.load({
       subagentProvider: '',
       subagentModel: '',
       subagentEffort: '',
+      subagentBadgeLight: '#16A34A',
+      subagentBadgeDark: '#22C55E',
       polyfillEnabled: true
     }
 
@@ -765,13 +771,15 @@ window.__ModuleLoader__.load({
         if (rendering) return
         rendering = true
         try {
-          const action = document.querySelector('[data-slot="conversation.session.header.lineage"] [data-subagent-action]')
-          if (!action || !action.parentElement) return
-          const holder = action.parentElement
+          const lineage = document.querySelector('[data-slot="conversation.session.header.lineage"]')
+          const existing = document.querySelector('[data-nan-subagent-model]')
+          if (!lineage) {
+            if (existing) existing.remove()
+            return
+          }
           const cfg = getConfig()
-          let badge = holder.querySelector('[data-nan-subagent-model]')
           if (!cfg.subagentModelEnabled || !cfg.subagentProvider || !cfg.subagentModel) {
-            if (badge) badge.remove()
+            if (existing) existing.remove()
             return
           }
           let name = cfg.subagentModel
@@ -789,22 +797,66 @@ window.__ModuleLoader__.load({
           } catch (error) {
             // 名称解析失败时退回 id
           }
-          const text = effort ? name + ' · ' + effort : name
-          if (!badge) {
-            badge = document.createElement('span')
-            badge.setAttribute('data-nan-subagent-model', '')
-            badge.style.cssText = 'display:inline-flex;align-items:center;height:20px;padding:0 7px;'
-              + 'border:0.5px solid var(--dsw-alias-border-l2);border-radius:999px;'
-              + 'color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1;white-space:nowrap;'
-              + 'margin-left:6px;'
-            holder.appendChild(badge)
+          const color = document.body.hasAttribute('data-ds-dark-theme')
+            ? (cfg.subagentBadgeDark || '#22C55E')
+            : (cfg.subagentBadgeLight || '#16A34A')
+          const value = effort ? name + ' · ' + effort : name
+          // 优先放在输入框上方（移动端和桌面都显眼），没有 composer 时退回标题行
+          // 输入框上方优先；子智能体是只读 composer，没有完整卡片时依次退回 slot / 只读提示 / 标题行
+          const composer = document.querySelector('[data-composer-card]')
+            || document.querySelector('[data-slot="conversation.composer.bar"]')
+            || document.querySelector('[role="status"]')
+          const action = lineage.querySelector('[data-subagent-action]')
+          const host = composer ? composer.parentElement : action ? action.parentElement : null
+          if (!host) return
+          let card = existing
+          if (card && card.parentElement !== host) {
+            card.remove()
+            card = null
           }
-          if (badge.textContent !== text) badge.textContent = text
+          if (!card) {
+            card = document.createElement('div')
+            card.setAttribute('data-nan-subagent-model', '')
+            card.style.cssText = 'display:flex;align-items:center;gap:8px;margin:8px 12px 0;padding:8px 12px;'
+              + 'border-radius:10px;border:0.5px solid var(--nan-subagent-color);'
+              + 'background:color-mix(in srgb, var(--nan-subagent-color) 10%, transparent);'
+              + 'font-size:13px;font-weight:600;line-height:18px;'
+            const label = document.createElement('span')
+            label.textContent = '子智能体模型'
+            label.style.cssText = 'flex:none;font-weight:400;font-size:11px;color:var(--dsw-alias-label-tertiary);'
+            card.appendChild(label)
+            const valueEl = document.createElement('span')
+            valueEl.setAttribute('data-nan-subagent-value', '')
+            card.appendChild(valueEl)
+            if (composer && composer.parentElement === host) host.insertBefore(card, composer)
+            else host.appendChild(card)
+          }
+          card.style.setProperty('--nan-subagent-color', color)
+          const valueEl = card.querySelector('[data-nan-subagent-value]')
+          if (valueEl) {
+            if (valueEl.textContent !== value) valueEl.textContent = value
+            valueEl.style.color = color
+          }
+          // 子智能体目录列表（点击顶部智能体按钮弹出）每行也显示模型 + 思考等级
+          const panel = document.querySelector('[data-subagent-panel]')
+          if (panel) {
+            panel.querySelectorAll('[role="treeitem"]').forEach((row) => {
+              let tag = row.querySelector('[data-nan-subagent-list-model]')
+              if (!tag) {
+                tag = document.createElement('span')
+                tag.setAttribute('data-nan-subagent-list-model', '')
+                tag.style.cssText = 'margin-left:auto;flex:none;font-size:11px;line-height:16px;white-space:nowrap;'
+                row.appendChild(tag)
+              }
+              if (tag.textContent !== value) tag.textContent = value
+              tag.style.color = color
+            })
+          }
         } finally {
           rendering = false
         }
       }
-      // 低频轮询而不是 MutationObserver：写 badge 文本本身会触发 DOM 变化，
+      // 低频轮询而不是 MutationObserver：写卡片文本本身会触发 DOM 变化，
       // 用观察器会造成「写入 → 触发 → 再写入」的自激循环，把主线程卡死。
       setInterval(() => { void render() }, 1000)
       void render()
