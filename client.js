@@ -778,6 +778,17 @@ window.__ModuleLoader__.load({
         const row = document.querySelector('[data-row-key^="session:"][aria-selected="true"]')
         return row ? (row.getAttribute('data-row-key') || '').slice('session:'.length) : ''
       }
+      const currentParentId = () => {
+        try {
+          const raw = localStorage.getItem('dsh.sessions.current')
+          if (raw) {
+            const parsed = JSON.parse(raw)
+            if (parsed.subagentAddress && parsed.subagentAddress.parentSessionId) return parsed.subagentAddress.parentSessionId
+            if (parsed.sessionId) return parsed.sessionId
+          }
+        } catch (error) { /* 忽略 */ }
+        return currentSessionId()
+      }
       const selectionCache = new Map()
       const readSelection = async (sessionId) => {
         if (!sessionId) return null
@@ -886,7 +897,7 @@ window.__ModuleLoader__.load({
           // 子智能体目录列表（点击顶部智能体按钮弹出）每行显示该子智能体实际记录的模型
           const panel = document.querySelector('[data-subagent-panel]')
           if (panel) {
-            const entries = await readSubagentCatalog(currentSessionId())
+            const entries = await readSubagentCatalog(currentParentId())
             const rows = Array.prototype.slice.call(panel.querySelectorAll('[role="treeitem"]'))
             for (const row of rows) {
               const rowText = row.getAttribute('aria-label') || row.textContent || ''
