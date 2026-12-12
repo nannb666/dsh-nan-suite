@@ -903,52 +903,6 @@ window.__ModuleLoader__.load({
             if (valueEl.textContent !== value) valueEl.textContent = value
             valueEl.style.color = color
           }
-          // 子智能体目录列表（点击顶部智能体按钮弹出）每行显示该子智能体实际记录的模型
-          const panel = document.querySelector('[data-subagent-panel]')
-          if (panel) {
-            const rows = Array.prototype.slice.call(panel.querySelectorAll('[role="treeitem"]'))
-            for (const row of rows) {
-              const rowText = row.getAttribute('aria-label') || row.textContent || ''
-              let entry = null
-              try {
-                // 会话列表行里带着投影值（含 subagentCatalog），按 name 匹配这一行
-                const list = ctx.sessions.list.getSnapshot()
-                const catalogs = []
-                const pushCatalog = (catalog) => {
-                  if (Array.isArray(catalog)) catalogs.push(...catalog)
-                  else if (catalog && Array.isArray(catalog.entries)) catalogs.push(...catalog.entries)
-                }
-                try {
-                  const parent = ctx.sessions.get(currentParentId())
-                  const direct = parent ? parent.projections.faceOf('subagentCatalog').getSnapshot() : null
-                  pushCatalog(direct)
-                } catch (error) {
-                  // 当前会话未 attach 时忽略
-                }
-                for (const item of list.items || []) {
-                  pushCatalog(item.projectionValues && item.projectionValues.subagentCatalog)
-                }
-                for (const sessionRow of Object.values(list.projectionsBySession || {})) {
-                  pushCatalog(sessionRow.values && sessionRow.values.subagentCatalog)
-                }
-                const found = catalogs.find((item) => item && item.name && rowText.indexOf(item.name) !== -1)
-                if (found) entry = found
-              } catch (error) {
-                entry = null
-              }
-              const childSelection = entry ? await readSelection(entry.id) : null
-              const text = childSelection ? await displayText(childSelection) : '未记录'
-              let tag = row.querySelector('[data-nan-subagent-list-model]')
-              if (!tag) {
-                tag = document.createElement('span')
-                tag.setAttribute('data-nan-subagent-list-model', '')
-                tag.style.cssText = 'margin-left:auto;flex:none;font-size:11px;line-height:16px;white-space:nowrap;'
-                row.appendChild(tag)
-              }
-              if (tag.textContent !== text) tag.textContent = text
-              tag.style.color = color
-            }
-          }
           // 对话内的团队任务列表（TeamBoard）每行显示 owner 子智能体实际模型
           const teamRows = Array.prototype.slice.call(document.querySelectorAll('[data-team-task]'))
           if (teamRows.length) {
@@ -965,10 +919,14 @@ window.__ModuleLoader__.load({
               const task = tasks.find((item) => item && String(item.id) === taskId)
               const ownerId = task && task.ownerId ? task.ownerId : ''
               const selection = ownerId ? await readSelection(ownerId) : null
-              const text = selection ? await displayText(selection) : '未记录'
               const button = row.querySelector('button')
               if (!button) continue
               let tag = button.querySelector('[data-nan-team-model]')
+              if (!selection) {
+                if (tag) tag.remove()
+                continue
+              }
+              const text = await displayText(selection)
               if (!tag) {
                 tag = document.createElement('span')
                 tag.setAttribute('data-nan-team-model', '')
