@@ -619,6 +619,8 @@ window.__ModuleLoader__.load({
         h(Section, { title: '子智能体模型（强制）', desc: '开启后把配置写入 profile 的 cordis.patch.yml，重启 dsh 后所有新建子智能体只能用这里选定的模型和思考等级；模型自己无法换模型。' },
           h(Row, { title: '启用', desc: '默认关闭；关闭后不写配置，子智能体沿用父对话的模型。' },
             h(Switch, { checked: !!cfg.subagentModelEnabled, label: '强制子智能体模型', onChange: (v) => set('subagentModelEnabled', v) })),
+          h(Row, { title: '自动切换已创建的子智能体', desc: '默认开；开启后每 2 秒检查一次，运行中的子智能体下一步生效，不需要重启 dsh。' },
+            h(Switch, { checked: cfg.subagentRunningSwitchEnabled !== false, label: '自动切换已创建的子智能体', onChange: (v) => set('subagentRunningSwitchEnabled', v) })),
           h(Row, { title: '模型', desc: catalogError ? '模型列表读取失败：' + catalogError : '子智能体只能用这个模型。' },
             h('select', {
               className: 'nan-input',
@@ -754,6 +756,7 @@ window.__ModuleLoader__.load({
       subagentProvider: '',
       subagentModel: '',
       subagentEffort: '',
+      subagentRunningSwitchEnabled: true,
       subagentBadgeLight: '#16A34A',
       subagentBadgeDark: '#22C55E',
       polyfillEnabled: true

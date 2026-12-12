@@ -142,6 +142,7 @@ export const Config = z.object({
   subagentProvider: z.string().default('').volatile(),
   subagentModel: z.string().default('').volatile(),
   subagentEffort: z.string().default('').volatile(),
+  subagentRunningSwitchEnabled: z.boolean().default(true).volatile(),
   subagentBadgeLight: z.string().default('#16A34A').volatile(),
   subagentBadgeDark: z.string().default('#22C55E').volatile()
 })
@@ -237,6 +238,7 @@ export function apply(ctx, config) {
   ctx.inject(['agents'], (child) => {
     const applyToRunning = () => {
       if (!config.subagentModelEnabled.get()) return
+      if (!config.subagentRunningSwitchEnabled.get()) return
       const provider = config.subagentProvider.get()
       const model = config.subagentModel.get()
       if (!provider || !model) return
