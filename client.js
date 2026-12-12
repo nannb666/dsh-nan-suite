@@ -760,44 +760,53 @@ window.__ModuleLoader__.load({
     // ---- 子智能体页面：显示当前模型与思考等级 ----
     function startSubagentModelBadge(getConfig, loadModels) {
       let catalogPromise = null
+      let rendering = false
       const render = async () => {
-        const action = document.querySelector('[data-slot="conversation.session.header.lineage"] [data-subagent-action]')
-        if (!action || !action.parentElement) return
-        const holder = action.parentElement
-        const cfg = getConfig()
-        let badge = holder.querySelector('[data-nan-subagent-model]')
-        if (!cfg.subagentModelEnabled || !cfg.subagentProvider || !cfg.subagentModel) {
-          if (badge) badge.remove()
-          return
-        }
-        let name = cfg.subagentModel
-        let effort = cfg.subagentEffort
+        if (rendering) return
+        rendering = true
         try {
-          if (!catalogPromise) catalogPromise = loadModels()
-          const catalog = await catalogPromise
-          const group = catalog.groups.find((item) => item.id === cfg.subagentProvider)
-          const model = group && group.models.find((item) => item.id === cfg.subagentModel)
-          if (model) name = model.name
-          if (effort && model && model.reasoning) {
-            const found = model.reasoning.efforts.find((item) => item.id === effort)
-            if (found) effort = found.name
+          const action = document.querySelector('[data-slot="conversation.session.header.lineage"] [data-subagent-action]')
+          if (!action || !action.parentElement) return
+          const holder = action.parentElement
+          const cfg = getConfig()
+          let badge = holder.querySelector('[data-nan-subagent-model]')
+          if (!cfg.subagentModelEnabled || !cfg.subagentProvider || !cfg.subagentModel) {
+            if (badge) badge.remove()
+            return
           }
-        } catch (error) {
-          // 名称解析失败时退回 id
+          let name = cfg.subagentModel
+          let effort = cfg.subagentEffort
+          try {
+            if (!catalogPromise) catalogPromise = loadModels()
+            const catalog = await catalogPromise
+            const group = catalog.groups.find((item) => item.id === cfg.subagentProvider)
+            const model = group && group.models.find((item) => item.id === cfg.subagentModel)
+            if (model) name = model.name
+            if (effort && model && model.reasoning) {
+              const found = model.reasoning.efforts.find((item) => item.id === effort)
+              if (found) effort = found.name
+            }
+          } catch (error) {
+            // 名称解析失败时退回 id
+          }
+          const text = effort ? name + ' · ' + effort : name
+          if (!badge) {
+            badge = document.createElement('span')
+            badge.setAttribute('data-nan-subagent-model', '')
+            badge.style.cssText = 'display:inline-flex;align-items:center;height:20px;padding:0 7px;'
+              + 'border:0.5px solid var(--dsw-alias-border-l2);border-radius:999px;'
+              + 'color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1;white-space:nowrap;'
+              + 'margin-left:6px;'
+            holder.appendChild(badge)
+          }
+          if (badge.textContent !== text) badge.textContent = text
+        } finally {
+          rendering = false
         }
-        if (!badge) {
-          badge = document.createElement('span')
-          badge.setAttribute('data-nan-subagent-model', '')
-          badge.style.cssText = 'display:inline-flex;align-items:center;height:20px;padding:0 7px;'
-            + 'border:0.5px solid var(--dsw-alias-border-l2);border-radius:999px;'
-            + 'color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1;white-space:nowrap;'
-            + 'margin-left:6px;'
-          holder.appendChild(badge)
-        }
-        badge.textContent = effort ? name + ' · ' + effort : name
       }
-      if (typeof MutationObserver !== 'function') return
-      new MutationObserver(() => { void render() }).observe(document.body, { childList: true, subtree: true })
+      // 低频轮询而不是 MutationObserver：写 badge 文本本身会触发 DOM 变化，
+      // 用观察器会造成「写入 → 触发 → 再写入」的自激循环，把主线程卡死。
+      setInterval(() => { void render() }, 1000)
       void render()
     }
 
