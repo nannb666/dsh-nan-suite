@@ -196,6 +196,11 @@ export function apply(ctx, config) {
             const has = configValue.agentOptions && configValue.agentOptions.provider
             let agentOptions
             if (enabled && provider && model) {
+              const existing = configValue.agentOptions || {}
+              const same = existing.provider === provider
+                && existing.model === model
+                && (existing.reasoningEffort || '') === effort
+              if (same) return tool
               agentOptions = { provider, model, ...(effort ? { reasoningEffort: effort } : {}) }
             } else if (!has) {
               return tool
