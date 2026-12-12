@@ -249,6 +249,14 @@ window.__ModuleLoader__.load({
           max-height: min(70dvh, 560px) !important;
         }
       }
+
+      /* ---- 移动端：会话顶部 tab 全部显示，横向滚动 ----
+         DSH 按 (行宽 - 48) / 120 计算能显示几个 tab，窄屏会把 Context/Fleet 收进 ...。
+         这里把 tab 行撑到 4 个 tab 的宽度并让 header 横向滚动，四个 tab 都直接可见。 */
+      @media (max-width: 767px) {
+        header:has([data-conversation-tabs]) { overflow-x: auto; overflow-y: hidden; }
+        header [class*="tabs"]:has(> [data-conversation-tabs]) { width: 640px; min-width: 640px; }
+      }
     `
 
     // ---- 工具行配色 CSS ----
@@ -552,9 +560,32 @@ window.__ModuleLoader__.load({
         ))
     }
 
-    function Panel({ form }) {
+    function Panel({ form, loadModels }) {
       const cfg = useFormValue(form)
       const set = (field, value) => { void form.set(field, value) }
+      const [catalog, setCatalog] = React.useState(null)
+      const [catalogError, setCatalogError] = React.useState('')
+      React.useEffect(() => {
+        let alive = true
+        loadModels().then((value) => { if (alive) setCatalog(value) }).catch((error) => {
+          if (alive) setCatalogError(String(error && error.message ? error.message : error))
+        })
+        return () => { alive = false }
+      }, [])
+      const defaults = React.useMemo(() => {
+        try {
+          const parsed = JSON.parse(cfg.modelDefaults || '{}')
+          return parsed && typeof parsed === 'object' ? parsed : {}
+        } catch (error) {
+          return {}
+        }
+      }, [cfg.modelDefaults])
+      const setModelDefault = (key, value) => {
+        const next = { ...defaults }
+        if (value) next[key] = value
+        else delete next[key]
+        set('modelDefaults', JSON.stringify(next))
+      }
       const applyPreset = (preset) => {
         const ops = []
         Object.keys(preset.light).forEach((key) => {
@@ -563,6 +594,25 @@ window.__ModuleLoader__.load({
           ops.push({ op: 'set', path: ['dark' + field], value: preset.dark[key] })
         })
         void form.mutate(ops)
+      }
+      const renderModelDefaults = () => {
+        if (catalogError) return h('p', { className: 'nan-note nan-warn' }, '模型列表读取失败：' + catalogError)
+        if (!catalog) return h('p', { className: 'nan-note' }, '正在读取模型列表…')
+        return catalog.groups.map((group) => group.models.map((model) => {
+          const key = group.id + '::' + model.id
+          const efforts = (model.reasoning && model.reasoning.efforts) || []
+          if (!efforts.length) {
+            return h(Row, { key, title: model.name, desc: group.name + ' · 不支持推理等级' }, null)
+          }
+          return h(Row, { key, title: model.name, desc: group.name },
+            h('select', {
+              className: 'nan-input',
+              value: defaults[key] || '',
+              onChange: (event) => setModelDefault(key, event.target.value)
+            },
+              h('option', { value: '' }, '跟随提供方默认'),
+              efforts.map((effort) => h('option', { key: effort.id, value: effort.id }, effort.name))))
+        }))
       }
       if (!cfg || cfg.colorsEnabled === undefined) {
         return h('div', { className: 'nan-root' }, h('p', { className: 'nan-sub' }, '正在读取配置…'))
@@ -585,6 +635,11 @@ window.__ModuleLoader__.load({
             h(Switch, { checked: !!cfg.refreshEnabled, label: '切后台刷新', onChange: (v) => set('refreshEnabled', v) })),
           h(Row, { title: 'URL.canParse 兼容', desc: 'iOS Safari 16.x 缺少的 API，由 Host 在首页注入，关闭后需刷新页面。' },
             h(Switch, { checked: !!cfg.polyfillEnabled, label: 'URL.canParse 兼容', onChange: (v) => set('polyfillEnabled', v) }))),
+
+        h(Section, { title: '默认模型与思考等级', desc: '按模型设置默认思考参数；在对话里选中该模型后会自动套用。' },
+          h(Row, { title: '启用', desc: '关闭后只保存配置，不自动改思考等级。' },
+            h(Switch, { checked: !!cfg.applyModelDefaults, label: '启用默认模型参数', onChange: (v) => set('applyModelDefaults', v) })),
+          renderModelDefaults()),
 
         h(Section, { title: '工具行配色', desc: '动作名、图标、路径、文件大小、+N / −N 都能单独调；亮色和暗色各一套。' },
           h('div', { className: 'nan-row' },
@@ -693,6 +748,8 @@ window.__ModuleLoader__.load({
       hiddenThresholdSec: 30,
       stuckCheckSec: 5,
       stuckTickMs: 500,
+      applyModelDefaults: true,
+      modelDefaults: '',
       polyfillEnabled: true
     }
 
@@ -700,9 +757,84 @@ window.__ModuleLoader__.load({
      * 四、插件入口
      * ============================================================ */
 
+    // ---- 默认模型与思考等级：选中模型后自动套用配置的 effort ----
+    function startModelDefaults(ctx, form, loadModels) {
+      const stateOf = () => form.getSnapshot().value || {}
+      let catalogPromise = null
+      let lastModelKey = ''
+      let applying = false
+
+      const catalog = () => {
+        if (!catalogPromise) catalogPromise = loadModels().catch(() => null)
+        return catalogPromise
+      }
+
+      const sessionId = () => {
+        try {
+          const raw = localStorage.getItem('dsh.sessions.current')
+          if (raw) {
+            const id = JSON.parse(raw).sessionId
+            if (id) return id
+          }
+        } catch (error) { /* 忽略 */ }
+        const row = document.querySelector('[data-row-key^="session:"][aria-selected="true"]')
+        if (row) return (row.getAttribute('data-row-key') || '').slice('session:'.length)
+        return ''
+      }
+
+      const applyFor = async (trigger) => {
+        const state = stateOf()
+        if (!state.applyModelDefaults || !state.modelDefaults) return
+        const label = trigger.getAttribute('aria-label') || ''
+        const match = label.match(/current ([^,]+)/)
+        if (!match) return
+        const modelName = match[1].trim()
+        const value = await catalog()
+        if (!value) return
+        for (const group of value.groups) {
+          const model = group.models.find((item) => item.name === modelName)
+          if (!model) continue
+          const key = group.id + '::' + model.id
+          if (key === lastModelKey || applying) return
+          lastModelKey = key
+          let defaults = {}
+          try { defaults = JSON.parse(state.modelDefaults || '{}') } catch (error) { return }
+          const effort = defaults[key]
+          if (!effort) return
+          applying = true
+          try {
+            await ctx.remote.session.selectModel({
+              sessionId: sessionId(),
+              provider: group.id,
+              model: model.id,
+              reasoningEffort: effort
+            })
+          } catch (error) {
+            /* 会话未就绪或模型不可用时保持原样 */
+          } finally {
+            applying = false
+          }
+          return
+        }
+      }
+
+      const observe = () => {
+        const trigger = document.querySelector('button[aria-label^="Select model"]')
+        if (!trigger) {
+          setTimeout(observe, 500)
+          return
+        }
+        void applyFor(trigger)
+        const observer = new MutationObserver(() => { void applyFor(trigger) })
+        observer.observe(trigger, { attributes: true, attributeFilter: ['aria-label'] })
+      }
+      observe()
+    }
+
     function apply(ctx) {
       installPanelStyles()
       const form = ctx.configForms.get(NS)
+      const loadModels = () => ctx.remote.session.modelCatalog()
 
       // 配置订阅：任何一项改了都重新应用样式/图标
       const sync = () => {
@@ -718,11 +850,12 @@ window.__ModuleLoader__.load({
       installRefresh(() => runtimeConfig)
       startQuestionCache(() => runtimeConfig)
       startEffortDefaultHider()
+      startModelDefaults(ctx, form, loadModels)
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
         key: PANEL_ID,
-        inject: () => ({ form })
+        inject: () => ({ form, loadModels })
       }, Panel))
 
       ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
@@ -1356,7 +1489,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'configForms'],
+      inject: ['slots', 'configForms', 'remote'],
       apply
     }
   }
