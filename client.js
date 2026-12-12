@@ -834,7 +834,13 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       installPanelStyles()
       const form = ctx.configForms.get(NS)
-      const loadModels = () => ctx.remote.session.modelCatalog()
+      const loadModels = async () => {
+        const response = await ctx.remote.session.modelCatalog()
+        if (!response || response.ok !== true) {
+          throw new Error(response && response.error && response.error.message ? response.error.message : '模型目录不可用')
+        }
+        return response.value
+      }
 
       // 配置订阅：任何一项改了都重新应用样式/图标
       const sync = () => {
