@@ -112,30 +112,4 @@ export function apply(ctx, config) {
     if (!config.polyfillEnabled.get()) return
     table.push({ kind: 'script', placement: 'head', text: URL_POLYFILL })
   })
-
-  // 强制新建的子智能体使用配置的模型与思考等级：
-  // 子智能体创建后、首个请求前调用 agent.model.select，覆盖继承的父模型。
-  // global: true 才能收到所有 Agent 的创建事件（agent/created 是 scoped 事件）。
-  ctx.on('agent/created', ({ agent }) => {
-    if (!agent || !agent.session) return
-    const isSubagent = agent.session.origin === 'subagent' || agent.session.parentSession !== undefined
-    if (!isSubagent) return
-    const enabled = config.subagentModelEnabled.get()
-    ctx.logger.info('nan-suite: subagent created, force model enabled=%s', enabled)
-    if (!enabled) return
-    const provider = config.subagentProvider.get()
-    const model = config.subagentModel.get()
-    if (!provider || !model) return
-    const effort = config.subagentEffort.get()
-    try {
-      agent.model.select({
-        provider,
-        model,
-        ...(effort ? { reasoningEffort: effort } : {})
-      })
-      ctx.logger.info('nan-suite: forced subagent %s -> %s/%s effort=%s', agent.id, provider, model, effort || 'default')
-    } catch (error) {
-      ctx.logger.warn('nan-suite: failed to force subagent model: %s', error && error.message ? error.message : error)
-    }
-  }, { global: true })
 }

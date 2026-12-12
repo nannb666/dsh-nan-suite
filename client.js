@@ -616,28 +616,7 @@ window.__ModuleLoader__.load({
           h(Row, { title: 'URL.canParse 兼容', desc: 'iOS Safari 16.x 缺少的 API，由 Host 在首页注入，关闭后需刷新页面。' },
             h(Switch, { checked: !!cfg.polyfillEnabled, label: 'URL.canParse 兼容', onChange: (v) => set('polyfillEnabled', v) }))),
 
-        h(Section, { title: '子智能体模型（强制）', desc: '开启后所有新建子智能体只能用这里选定的模型和思考等级，模型自己无法换模型。' },
-          h(Row, { title: '启用', desc: '默认关闭；关闭后子智能体沿用父对话的模型。' },
-            h(Switch, { checked: !!cfg.subagentModelEnabled, label: '强制子智能体模型', onChange: (v) => set('subagentModelEnabled', v) })),
-          h(Row, { title: '模型', desc: catalogError ? '模型列表读取失败：' + catalogError : '子智能体只能用这个模型。' },
-            h('select', {
-              className: 'nan-input',
-              value: subagentKey,
-              onChange: (event) => selectSubagentModel(event.target.value)
-            },
-              h('option', { value: '' }, catalog ? '请选择模型' : '正在读取模型列表…'),
-              (catalog && catalog.groups ? catalog.groups : []).flatMap((group) => group.models.map((model) => h('option', {
-                key: group.id + '::' + model.id,
-                value: group.id + '::' + model.id
-              }, group.name + ' / ' + model.name))))),
-          h(Row, { title: '思考等级', desc: '子智能体的推理强度；「模型默认」跟随模型自己的默认值。' },
-            h('select', {
-              className: 'nan-input',
-              value: cfg.subagentEffort || '',
-              onChange: (event) => set('subagentEffort', event.target.value)
-            },
-              h('option', { value: '' }, '模型默认'),
-              subagentEfforts.map((effort) => h('option', { key: effort.id, value: effort.id }, effort.name)))),
+        h(Section, { title: '子智能体模型显示', desc: '只读显示子智能体实际使用的模型和思考等级；这里只调卡片颜色。' },
           h(Row, { title: '显示颜色', desc: '子智能体页面模型卡片的颜色，亮色/暗色主题各一个。' },
             h('div', { className: 'nan-grid' },
               h(ColorField, { label: '亮色主题', value: cfg.subagentBadgeLight, onChange: (v) => set('subagentBadgeLight', v) }),
@@ -944,6 +923,36 @@ window.__ModuleLoader__.load({
                 tag.setAttribute('data-nan-subagent-list-model', '')
                 tag.style.cssText = 'margin-left:auto;flex:none;font-size:11px;line-height:16px;white-space:nowrap;'
                 row.appendChild(tag)
+              }
+              if (tag.textContent !== text) tag.textContent = text
+              tag.style.color = color
+            }
+          }
+          // 对话内的团队任务列表（TeamBoard）每行显示 owner 子智能体实际模型
+          const teamRows = Array.prototype.slice.call(document.querySelectorAll('[data-team-task]'))
+          if (teamRows.length) {
+            let tasks = []
+            try {
+              const session = ctx.sessions.get(currentSessionId())
+              const team = session ? session.projections.faceOf('agentTeam').getSnapshot() : null
+              tasks = team && Array.isArray(team.tasks) ? team.tasks : []
+            } catch (error) {
+              tasks = []
+            }
+            for (const row of teamRows) {
+              const taskId = row.getAttribute('data-team-task')
+              const task = tasks.find((item) => item && String(item.id) === taskId)
+              const ownerId = task && task.ownerId ? task.ownerId : ''
+              const selection = ownerId ? await readSelection(ownerId) : null
+              const text = selection ? await displayText(selection) : '未记录'
+              const button = row.querySelector('button')
+              if (!button) continue
+              let tag = button.querySelector('[data-nan-team-model]')
+              if (!tag) {
+                tag = document.createElement('span')
+                tag.setAttribute('data-nan-team-model', '')
+                tag.style.cssText = 'margin-left:auto;flex:none;font-size:11px;line-height:16px;white-space:nowrap;'
+                button.appendChild(tag)
               }
               if (tag.textContent !== text) tag.textContent = text
               tag.style.color = color
