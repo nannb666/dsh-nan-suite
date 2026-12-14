@@ -1006,6 +1006,19 @@ window.__ModuleLoader__.load({
           if (label) label.style.setProperty('display', 'inline-flex', 'important')
           const effort = button.querySelector('[class*="triggerEffort"]')
           if (effort) effort.style.setProperty('display', 'inline', 'important')
+          const row = button.closest('[class*="row"]')
+          if (window.innerWidth <= 767) {
+            if (row) row.style.setProperty('position', 'relative', 'important')
+            button.style.setProperty('position', 'absolute', 'important')
+            button.style.setProperty('top', '6px', 'important')
+            button.style.setProperty('right', '60px', 'important')
+            button.style.setProperty('z-index', '5', 'important')
+          } else {
+            button.style.removeProperty('position')
+            button.style.removeProperty('top')
+            button.style.removeProperty('right')
+            button.style.removeProperty('z-index')
+          }
         }
       }
       setInterval(sync, 500)
