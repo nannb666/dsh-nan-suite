@@ -258,24 +258,25 @@ window.__ModuleLoader__.load({
         header [class*="tabs"]:has(> [data-conversation-tabs]) { width: 640px; min-width: 640px; }
       }
 
-      /* ---- 模型/思考参数胶囊：去掉图标和下拉箭头，直接显示「模型 · 思考等级」 ---- */
-      button[aria-label^="Select model"] {
+      /* ---- 模型/思考参数胶囊：去掉图标和下拉箭头，直接显示「模型 · 思考等级」 ----
+         用 data-slot 定位按钮，不依赖 aria 文案（中文界面 aria 是“选择模型…”） */
+      [data-slot="conversation.input.model"] button {
         display: inline-flex !important;
         align-items: center;
-        gap: 4px;
-        max-width: min(190px, 46vw);
-        padding: 3px 8px !important;
+        gap: 3px;
+        max-width: min(140px, 40vw);
+        padding: 2px 6px !important;
         border-radius: 999px !important;
         border: 0.5px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, .35)) !important;
         background: transparent !important;
         color: var(--dsw-alias-label-secondary, #666) !important;
-        font-size: 12px !important;
-        line-height: 16px !important;
+        font-size: 11px !important;
+        line-height: 14px !important;
         white-space: nowrap !important;
         overflow: hidden !important;
       }
-      button[aria-label^="Select model"] > svg { display: none !important; }
-      button[aria-label^="Select model"] [class*="triggerLabel"] {
+      [data-slot="conversation.input.model"] button > svg { display: none !important; }
+      [data-slot="conversation.input.model"] button [class*="triggerLabel"] {
         display: inline-flex !important;
         align-items: center;
         min-width: 0;
@@ -283,10 +284,10 @@ window.__ModuleLoader__.load({
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      button[aria-label^="Select model"] [class*="triggerEffort"] { flex: none; display: inline !important; }
-      button[aria-label^="Select model"] [class*="triggerEffort"]:not(:empty)::before {
+      [data-slot="conversation.input.model"] button [class*="triggerEffort"] { flex: none; display: inline !important; }
+      [data-slot="conversation.input.model"] button [class*="triggerEffort"]:not(:empty)::before {
         content: "·";
-        margin-right: 4px;
+        margin-right: 3px;
         opacity: .5;
       }
     `
@@ -985,19 +986,19 @@ window.__ModuleLoader__.load({
     // ---- 模型选择按钮：直接给按钮加内联样式，避免被 DSH 的窄屏 CSS 变量隐藏文字 ----
     function installModelButtonChips() {
       const sync = () => {
-        const buttons = document.querySelectorAll('button[aria-label^="Select model"]')
+        const buttons = document.querySelectorAll('[data-slot="conversation.input.model"] button')
         for (const button of buttons) {
           button.style.setProperty('display', 'inline-flex', 'important')
           button.style.setProperty('align-items', 'center', 'important')
-          button.style.setProperty('gap', '4px', 'important')
-          button.style.setProperty('max-width', 'min(190px, 46vw)', 'important')
-          button.style.setProperty('padding', '3px 8px', 'important')
+          button.style.setProperty('gap', '3px', 'important')
+          button.style.setProperty('max-width', 'min(140px, 40vw)', 'important')
+          button.style.setProperty('padding', '2px 6px', 'important')
           button.style.setProperty('border-radius', '999px', 'important')
           button.style.setProperty('border', '0.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))', 'important')
           button.style.setProperty('background', 'transparent', 'important')
           button.style.setProperty('color', 'var(--dsw-alias-label-secondary, #666)', 'important')
-          button.style.setProperty('font-size', '12px', 'important')
-          button.style.setProperty('line-height', '16px', 'important')
+          button.style.setProperty('font-size', '11px', 'important')
+          button.style.setProperty('line-height', '14px', 'important')
           button.style.setProperty('white-space', 'nowrap', 'important')
           button.style.setProperty('overflow', 'hidden', 'important')
           for (const svg of button.querySelectorAll('svg')) svg.style.setProperty('display', 'none', 'important')
