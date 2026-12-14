@@ -1007,13 +1007,16 @@ window.__ModuleLoader__.load({
           const effort = button.querySelector('[class*="triggerEffort"]')
           if (effort) effort.style.setProperty('display', 'inline', 'important')
           const row = button.closest('[class*="row"]')
+          const root = button.parentElement
           if (window.innerWidth <= 767) {
             if (row) row.style.setProperty('position', 'relative', 'important')
+            if (root) root.style.setProperty('position', 'static', 'important')
             button.style.setProperty('position', 'absolute', 'important')
             button.style.setProperty('top', '6px', 'important')
-            button.style.setProperty('right', '60px', 'important')
+            button.style.setProperty('right', '40px', 'important')
             button.style.setProperty('z-index', '5', 'important')
           } else {
+            if (root) root.style.removeProperty('position')
             button.style.removeProperty('position')
             button.style.removeProperty('top')
             button.style.removeProperty('right')
