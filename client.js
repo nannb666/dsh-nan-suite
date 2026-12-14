@@ -1018,18 +1018,21 @@ window.__ModuleLoader__.load({
                 const text = (element.textContent || '').trim()
                 return (text === 'Studio' || text === '设计台') && element.getBoundingClientRect().width > 0
               })
-              if (studio) left = Math.max(0, Math.round(studio.getBoundingClientRect().right - rowRect.left + 10)) + 'px'
+              if (studio) left = Math.max(0, Math.round(studio.getBoundingClientRect().right - rowRect.left + 8)) + 'px'
             }
             button.style.setProperty('position', 'absolute', 'important')
             button.style.setProperty('top', '3px', 'important')
             button.style.setProperty('left', left, 'important')
-            button.style.setProperty('right', '52px', 'important')
+            button.style.setProperty('right', '36px', 'important')
             button.style.setProperty('max-width', 'none', 'important')
-            button.style.setProperty('font-size', '8px', 'important')
-            button.style.setProperty('line-height', '11px', 'important')
-            button.style.setProperty('padding', '2px 3px', 'important')
-            button.style.setProperty('gap', '1px', 'important')
+            button.style.setProperty('padding', '2px 5px', 'important')
+            button.style.setProperty('gap', '2px', 'important')
             button.style.setProperty('z-index', '5', 'important')
+            for (const size of [10, 9, 8]) {
+              button.style.setProperty('font-size', size + 'px', 'important')
+              button.style.setProperty('line-height', (size + 3) + 'px', 'important')
+              if (button.scrollWidth <= button.clientWidth + 1) break
+            }
           } else {
             if (root) root.style.removeProperty('position')
             for (const key of ['position', 'top', 'left', 'right', 'max-width', 'font-size', 'line-height', 'padding', 'gap', 'z-index']) {
