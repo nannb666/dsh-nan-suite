@@ -982,6 +982,35 @@ window.__ModuleLoader__.load({
       void render()
     }
 
+    // ---- 模型选择按钮：直接给按钮加内联样式，避免被 DSH 的窄屏 CSS 变量隐藏文字 ----
+    function installModelButtonChips() {
+      const sync = () => {
+        const buttons = document.querySelectorAll('button[aria-label^="Select model"]')
+        for (const button of buttons) {
+          button.style.setProperty('display', 'inline-flex', 'important')
+          button.style.setProperty('align-items', 'center', 'important')
+          button.style.setProperty('gap', '4px', 'important')
+          button.style.setProperty('max-width', 'min(190px, 46vw)', 'important')
+          button.style.setProperty('padding', '3px 8px', 'important')
+          button.style.setProperty('border-radius', '999px', 'important')
+          button.style.setProperty('border', '0.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))', 'important')
+          button.style.setProperty('background', 'transparent', 'important')
+          button.style.setProperty('color', 'var(--dsw-alias-label-secondary, #666)', 'important')
+          button.style.setProperty('font-size', '12px', 'important')
+          button.style.setProperty('line-height', '16px', 'important')
+          button.style.setProperty('white-space', 'nowrap', 'important')
+          button.style.setProperty('overflow', 'hidden', 'important')
+          for (const svg of button.querySelectorAll('svg')) svg.style.setProperty('display', 'none', 'important')
+          const label = button.querySelector('[class*="triggerLabel"]')
+          if (label) label.style.setProperty('display', 'inline-flex', 'important')
+          const effort = button.querySelector('[class*="triggerEffort"]')
+          if (effort) effort.style.setProperty('display', 'inline', 'important')
+        }
+      }
+      setInterval(sync, 500)
+      sync()
+    }
+
     function apply(ctx) {
       installPanelStyles()
       const form = ctx.configForms.get(NS)
@@ -1007,6 +1036,7 @@ window.__ModuleLoader__.load({
       installRefresh(() => runtimeConfig)
       startQuestionCache(() => runtimeConfig)
       startSubagentModelBadge(ctx, () => runtimeConfig, loadModels)
+      installModelButtonChips()
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
