@@ -1018,12 +1018,12 @@ window.__ModuleLoader__.load({
                 const text = (element.textContent || '').trim()
                 return (text === 'Studio' || text === '设计台') && element.getBoundingClientRect().width > 0
               })
-              if (studio) left = Math.max(0, Math.round(studio.getBoundingClientRect().right - rowRect.left + 3)) + 'px'
+              if (studio) left = Math.max(0, Math.round(studio.getBoundingClientRect().right - rowRect.left + 10)) + 'px'
             }
             button.style.setProperty('position', 'absolute', 'important')
             button.style.setProperty('top', '6px', 'important')
             button.style.setProperty('left', left, 'important')
-            button.style.setProperty('right', '60px', 'important')
+            button.style.setProperty('right', '52px', 'important')
             button.style.setProperty('max-width', 'none', 'important')
             button.style.setProperty('font-size', '8px', 'important')
             button.style.setProperty('line-height', '11px', 'important')
