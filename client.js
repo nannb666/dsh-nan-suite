@@ -283,7 +283,7 @@ window.__ModuleLoader__.load({
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      button[aria-label^="Select model"] [class*="triggerEffort"] { flex: none; }
+      button[aria-label^="Select model"] [class*="triggerEffort"] { flex: none; display: inline !important; }
       button[aria-label^="Select model"] [class*="triggerEffort"]:not(:empty)::before {
         content: "·";
         margin-right: 4px;
