@@ -1011,16 +1011,30 @@ window.__ModuleLoader__.load({
           if (window.innerWidth <= 767) {
             if (row) row.style.setProperty('position', 'relative', 'important')
             if (root) root.style.setProperty('position', 'static', 'important')
+            let left = '170px'
+            if (row) {
+              const rowRect = row.getBoundingClientRect()
+              const studio = [...row.querySelectorAll('span')].find((element) => {
+                const text = (element.textContent || '').trim()
+                return (text === 'Studio' || text === '设计台') && element.getBoundingClientRect().width > 0
+              })
+              if (studio) left = Math.max(0, Math.round(studio.getBoundingClientRect().right - rowRect.left + 6)) + 'px'
+            }
             button.style.setProperty('position', 'absolute', 'important')
             button.style.setProperty('top', '6px', 'important')
-            button.style.setProperty('right', '40px', 'important')
+            button.style.setProperty('left', left, 'important')
+            button.style.setProperty('right', '60px', 'important')
+            button.style.setProperty('max-width', 'none', 'important')
+            button.style.setProperty('font-size', '10px', 'important')
+            button.style.setProperty('line-height', '13px', 'important')
+            button.style.setProperty('padding', '2px 5px', 'important')
+            button.style.setProperty('gap', '2px', 'important')
             button.style.setProperty('z-index', '5', 'important')
           } else {
             if (root) root.style.removeProperty('position')
-            button.style.removeProperty('position')
-            button.style.removeProperty('top')
-            button.style.removeProperty('right')
-            button.style.removeProperty('z-index')
+            for (const key of ['position', 'top', 'left', 'right', 'max-width', 'font-size', 'line-height', 'padding', 'gap', 'z-index']) {
+              button.style.removeProperty(key)
+            }
           }
         }
       }
