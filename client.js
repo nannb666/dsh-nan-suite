@@ -257,6 +257,38 @@ window.__ModuleLoader__.load({
         header:has([data-conversation-tabs]) { overflow-x: auto; overflow-y: hidden; }
         header [class*="tabs"]:has(> [data-conversation-tabs]) { width: 640px; min-width: 640px; }
       }
+
+      /* ---- 模型/思考参数胶囊：去掉图标和下拉箭头，直接显示「模型 · 思考等级」 ---- */
+      button[aria-label^="Select model"] {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 4px;
+        max-width: min(190px, 46vw);
+        padding: 3px 8px !important;
+        border-radius: 999px !important;
+        border: 0.5px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, .35)) !important;
+        background: transparent !important;
+        color: var(--dsw-alias-label-secondary, #666) !important;
+        font-size: 12px !important;
+        line-height: 16px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+      }
+      button[aria-label^="Select model"] > svg { display: none !important; }
+      button[aria-label^="Select model"] [class*="triggerLabel"] {
+        display: inline-flex !important;
+        align-items: center;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      button[aria-label^="Select model"] [class*="triggerEffort"] { flex: none; }
+      button[aria-label^="Select model"] [class*="triggerEffort"]:not(:empty)::before {
+        content: "·";
+        margin-right: 4px;
+        opacity: .5;
+      }
     `
 
     // ---- 工具行配色 CSS ----
