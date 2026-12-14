@@ -258,37 +258,68 @@ window.__ModuleLoader__.load({
         header [class*="tabs"]:has(> [data-conversation-tabs]) { width: 640px; min-width: 640px; }
       }
 
-      /* ---- 模型/思考参数胶囊：去掉图标和下拉箭头，直接显示「模型 · 思考等级」 ----
-         用 data-slot 定位按钮，不依赖 aria 文案（中文界面 aria 是“选择模型…”） */
-      [data-slot="conversation.input.model"] button {
-        display: inline-flex !important;
-        align-items: center;
-        gap: 3px;
-        max-width: min(140px, 40vw);
-        padding: 2px 6px !important;
-        border-radius: 999px !important;
-        border: 0.5px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, .35)) !important;
-        background: transparent !important;
-        color: var(--dsw-alias-label-secondary, #666) !important;
-        font-size: 11px !important;
-        line-height: 14px !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
+      /* 保留原生模型按钮和菜单锚点。两侧工具先占位，中间只分配剩余宽度。 */
+      [data-composer-card] [class$="_row"]:has([data-slot="conversation.input.model"]) {
+        column-gap: 8px;
       }
-      [data-slot="conversation.input.model"] button > svg { display: none !important; }
-      [data-slot="conversation.input.model"] button [class*="triggerLabel"] {
-        display: inline-flex !important;
+      [data-composer-card] [class$="_trailing"]:has([class*="_standardControls"]:not([hidden]) [data-slot="conversation.input.model"]) {
+        flex: 1 0 148px;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      [data-composer-card] [class$="_activity"]:has(> [data-slot="conversation.input.activity"]:only-child:empty) {
+        display: none;
+      }
+      [data-composer-card] [class*="_standardControls"]:has([data-slot="conversation.input.model"]) {
+        flex: 1 1 0;
+        justify-content: flex-end;
+      }
+      [data-slot="conversation.input.model"] > div {
+        flex: 1 1 0;
+        max-width: 196px;
+        container-type: inline-size;
+      }
+      @container (max-width: 380px) {
+        [data-composer-card] [class$="_tools"]:has([data-slot="conversation.input.left"]) { gap: 4px; }
+        [data-slot="conversation.input.permission"] button,
+        [data-slot="conversation.input.left"] > button { padding-inline: 3px; }
+      }
+      [data-slot="conversation.input.model"] > div > button {
+        display: flex;
         align-items: center;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        justify-content: center;
+        box-sizing: border-box;
+        width: 100%;
+        height: 30px;
+        padding: 0 5px;
+        gap: 4px;
+        border-radius: 999px;
+        border: 1px solid var(--dsw-alias-border-l2);
+        color: var(--dsw-alias-label-secondary);
+        font-size: clamp(12px, 8cqi, 13px);
+        line-height: 18px;
         white-space: nowrap;
+        overflow: hidden;
       }
-      [data-slot="conversation.input.model"] button [class*="triggerEffort"] { flex: none; display: inline !important; }
-      [data-slot="conversation.input.model"] button [class*="triggerEffort"]:not(:empty)::before {
+      @container (max-width: 155px) {
+        [data-slot="conversation.input.model"] > div > button {
+          padding-inline: 3px;
+          gap: 3px;
+          letter-spacing: -.15px;
+        }
+      }
+      [data-slot="conversation.input.model"] button > svg { display: none; }
+      [data-slot="conversation.input.model"] button > [class*="triggerLabel"],
+      [data-slot="conversation.input.model"] button > [class*="triggerEffort"] {
+        display: block;
+        flex: 0 1 auto;
+        color: inherit;
+        text-align: center;
+      }
+      [data-slot="conversation.input.model"] button > [class*="triggerEffort"] { flex: none; }
+      [data-slot="conversation.input.model"] button > [class*="triggerEffort"]:not(:empty)::before {
         content: "·";
-        margin-right: 3px;
-        opacity: .5;
+        margin-inline-end: 4px;
       }
     `
 
@@ -983,68 +1014,6 @@ window.__ModuleLoader__.load({
       void render()
     }
 
-    // ---- 模型选择按钮：直接给按钮加内联样式，避免被 DSH 的窄屏 CSS 变量隐藏文字 ----
-    function installModelButtonChips() {
-      const sync = () => {
-        const buttons = document.querySelectorAll('[data-slot="conversation.input.model"] button')
-        for (const button of buttons) {
-          button.style.setProperty('display', 'inline-flex', 'important')
-          button.style.setProperty('align-items', 'center', 'important')
-          button.style.setProperty('gap', '3px', 'important')
-          button.style.setProperty('max-width', 'min(140px, 40vw)', 'important')
-          button.style.setProperty('padding', '2px 6px', 'important')
-          button.style.setProperty('border-radius', '999px', 'important')
-          button.style.setProperty('border', '0.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))', 'important')
-          button.style.setProperty('background', 'transparent', 'important')
-          button.style.setProperty('color', 'var(--dsw-alias-label-secondary, #666)', 'important')
-          button.style.setProperty('font-size', '11px', 'important')
-          button.style.setProperty('line-height', '14px', 'important')
-          button.style.setProperty('white-space', 'nowrap', 'important')
-          button.style.setProperty('overflow', 'hidden', 'important')
-          for (const svg of button.querySelectorAll('svg')) svg.style.setProperty('display', 'none', 'important')
-          const label = button.querySelector('[class*="triggerLabel"]')
-          if (label) label.style.setProperty('display', 'inline-flex', 'important')
-          const effort = button.querySelector('[class*="triggerEffort"]')
-          if (effort) effort.style.setProperty('display', 'inline', 'important')
-          const row = button.closest('[class*="row"]')
-          const root = button.parentElement
-          if (window.innerWidth <= 767) {
-            if (row) row.style.setProperty('position', 'relative', 'important')
-            if (root) root.style.setProperty('position', 'static', 'important')
-            let left = '170px'
-            if (row) {
-              const rowRect = row.getBoundingClientRect()
-              const studio = [...row.querySelectorAll('span')].find((element) => {
-                const text = (element.textContent || '').trim()
-                return (text === 'Studio' || text === '设计台') && element.getBoundingClientRect().width > 0
-              })
-              if (studio) left = Math.max(0, Math.round(studio.getBoundingClientRect().right - rowRect.left + 8)) + 'px'
-            }
-            button.style.setProperty('position', 'absolute', 'important')
-            button.style.setProperty('top', '3px', 'important')
-            button.style.setProperty('left', left, 'important')
-            button.style.setProperty('right', '36px', 'important')
-            button.style.setProperty('max-width', 'none', 'important')
-            button.style.setProperty('padding', '2px 5px', 'important')
-            button.style.setProperty('gap', '2px', 'important')
-            button.style.setProperty('z-index', '5', 'important')
-            for (const size of [10, 9, 8]) {
-              button.style.setProperty('font-size', size + 'px', 'important')
-              button.style.setProperty('line-height', (size + 3) + 'px', 'important')
-              if (button.scrollWidth <= button.clientWidth + 1) break
-            }
-          } else {
-            if (root) root.style.removeProperty('position')
-            for (const key of ['position', 'top', 'left', 'right', 'max-width', 'font-size', 'line-height', 'padding', 'gap', 'z-index']) {
-              button.style.removeProperty(key)
-            }
-          }
-        }
-      }
-      setInterval(sync, 500)
-      sync()
-    }
-
     function apply(ctx) {
       installPanelStyles()
       const form = ctx.configForms.get(NS)
@@ -1070,7 +1039,6 @@ window.__ModuleLoader__.load({
       installRefresh(() => runtimeConfig)
       startQuestionCache(() => runtimeConfig)
       startSubagentModelBadge(ctx, () => runtimeConfig, loadModels)
-      installModelButtonChips()
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
