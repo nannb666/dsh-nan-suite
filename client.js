@@ -1034,7 +1034,7 @@ window.__ModuleLoader__.load({
           const menuBottom = Math.max(140, Math.min(cardRect.top - 8, buttonRect.top - 8))
           // 菜单右缘对齐模型按钮右缘，向左扩展。
           const right = Math.max(12, Math.round(viewWidth - buttonRect.right))
-          const maxWidth = Math.max(200, Math.min(360, Math.floor(buttonRect.right - 12), Math.floor(viewWidth - 24)))
+          const maxWidth = Math.max(200, Math.min(280, Math.floor(buttonRect.right - 12), Math.floor(viewWidth - 24)))
           const maxHeight = Math.max(120, Math.min(360, Math.floor(menuBottom - 12)))
           const bottom = Math.max(8, Math.round(viewHeight - menuBottom))
           // 用内联 important 覆盖 DSH 的 anchor() 定位；iOS Safari 不支持 anchor() 也能落在正确位置。
@@ -1045,6 +1045,8 @@ window.__ModuleLoader__.load({
           menu.style.setProperty('right', right + 'px', 'important')
           menu.style.setProperty('align-self', 'auto', 'important')
           menu.style.setProperty('justify-self', 'auto', 'important')
+          // Safari 会把 fit-content 撑到可用宽度，菜单左缘贴屏；显式按内容宽度收缩并限制上限。
+          menu.style.setProperty('width', 'max-content', 'important')
           menu.style.setProperty('max-width', maxWidth + 'px', 'important')
           menu.style.setProperty('max-height', maxHeight + 'px', 'important')
         }
