@@ -1014,6 +1014,50 @@ window.__ModuleLoader__.load({
       void render()
     }
 
+    // ---- 模型菜单：在输入框上方展开，右对齐模型按钮，宽度按内容自适应 ----
+    function installModelMenuPlacement() {
+      const place = () => {
+        const buttons = [...document.querySelectorAll('[data-slot="conversation.input.model"] button')]
+        if (buttons.length === 0) return
+        // 模型菜单通过 portal 挂在 body 下；按钮本身也带锚点变量，需要排除。
+        const menus = [...document.querySelectorAll('body > [style*="--dsh-model-anchor"]')]
+          .filter((node) => node.tagName !== 'BUTTON')
+        for (const menu of menus) {
+          const anchor = menu.style.getPropertyValue('--dsh-model-anchor')
+          const button = buttons.find((item) => anchor !== '' && item.style.getPropertyValue('--dsh-model-anchor') === anchor) || buttons[0]
+          const card = button.closest('[data-composer-card]')
+          const cardRect = card ? card.getBoundingClientRect() : button.getBoundingClientRect()
+          const buttonRect = button.getBoundingClientRect()
+          const viewWidth = window.innerWidth
+          const viewHeight = window.innerHeight
+          // 底边留在输入框卡片上方 8px，避免盖住输入框；极端小视口保底 140px。
+          const menuBottom = Math.max(140, Math.min(cardRect.top - 8, buttonRect.top - 8))
+          // 菜单右缘对齐模型按钮右缘，向左扩展。
+          const right = Math.max(12, Math.round(viewWidth - buttonRect.right))
+          const maxWidth = Math.max(200, Math.min(360, Math.floor(buttonRect.right - 12), Math.floor(viewWidth - 24)))
+          const maxHeight = Math.max(120, Math.min(360, Math.floor(menuBottom - 12)))
+          const bottom = Math.max(8, Math.round(viewHeight - menuBottom))
+          // 用内联 important 覆盖 DSH 的 anchor() 定位；iOS Safari 不支持 anchor() 也能落在正确位置。
+          menu.style.setProperty('position', 'fixed', 'important')
+          menu.style.setProperty('top', 'auto', 'important')
+          menu.style.setProperty('bottom', bottom + 'px', 'important')
+          menu.style.setProperty('left', 'auto', 'important')
+          menu.style.setProperty('right', right + 'px', 'important')
+          menu.style.setProperty('align-self', 'auto', 'important')
+          menu.style.setProperty('justify-self', 'auto', 'important')
+          menu.style.setProperty('max-width', maxWidth + 'px', 'important')
+          menu.style.setProperty('max-height', maxHeight + 'px', 'important')
+        }
+      }
+      const observer = new MutationObserver(place)
+      observer.observe(document.body, { childList: true })
+      window.addEventListener('resize', place)
+      window.addEventListener('scroll', place, true)
+      // 轻量轮询兜底：菜单内容（根面板/模型列表）切换或视口变化后重新定位。
+      setInterval(place, 300)
+      place()
+    }
+
     function apply(ctx) {
       installPanelStyles()
       const form = ctx.configForms.get(NS)
@@ -1039,6 +1083,7 @@ window.__ModuleLoader__.load({
       installRefresh(() => runtimeConfig)
       startQuestionCache(() => runtimeConfig)
       startSubagentModelBadge(ctx, () => runtimeConfig, loadModels)
+      installModelMenuPlacement()
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
