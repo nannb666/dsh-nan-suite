@@ -1156,6 +1156,226 @@ window.__ModuleLoader__.load({
       place()
     }
 
+    // ---- 「引用文本」悬浮条：DSH 原本优先放选区上方，这里改放选区下方 ----
+    function installQuoteBelowSelection() {
+      let lastTransform = ''
+      const adjust = () => {
+        const surface = document.querySelector('[data-text-interaction-surface]')
+        if (!surface || surface.style.visibility !== 'visible') return
+        const selection = window.getSelection()
+        if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return
+        const rect = selection.getRangeAt(0).getBoundingClientRect()
+        if (rect.width === 0 && rect.height === 0) return
+        const surfaceRect = surface.getBoundingClientRect()
+        // 下方放不下时保留 DSH 原来的上方位置
+        if (rect.bottom + 8 + surfaceRect.height > window.innerHeight - 8) {
+          if (lastTransform !== '') { surface.style.transform = ''; lastTransform = '' }
+          return
+        }
+        let ty = 0
+        const transform = getComputedStyle(surface).transform
+        if (transform && transform !== 'none') {
+          try { ty = new DOMMatrixReadOnly(transform).m42 } catch (error) { ty = 0 }
+        }
+        ty += rect.bottom + 8 - surfaceRect.top
+        const value = 'translateY(' + Math.round(ty) + 'px)'
+        if (value !== lastTransform) {
+          surface.style.transform = value
+          lastTransform = value
+        }
+      }
+      document.addEventListener('selectionchange', () => setTimeout(adjust, 30))
+      window.addEventListener('scroll', adjust, true)
+      window.addEventListener('resize', adjust)
+      // DSH 的 place() 会写 style.top，监听 style 变化赶在绘制前把悬浮条挪到选区下方。
+      new MutationObserver(adjust).observe(document.body, {
+        subtree: true, childList: true, attributes: true, attributeFilter: ['style']
+      })
+      setInterval(adjust, 150)
+      adjust()
+    }
+
+    // ---- 草稿附件跨刷新保留：DSH 的草稿附件只在内存里，刷新就丢 ----
+    // 把粘贴/拖入/选择的附件存进 IndexedDB，刷新后重新派发一次粘贴事件补回输入框。
+    function installDraftAttachmentPersistence() {
+      if (typeof indexedDB === 'undefined') return
+      const DB_NAME = 'dsh-nan-suite-draft-files'
+      const STORE_NAME = 'drafts'
+      let dbPromise = null
+      let restoringPaste = false
+
+      const openDb = () => {
+        if (dbPromise !== null) return dbPromise
+        dbPromise = new Promise((resolve) => {
+          try {
+            const request = indexedDB.open(DB_NAME, 1)
+            request.onupgradeneeded = () => {
+              if (!request.result.objectStoreNames.contains(STORE_NAME)) {
+                request.result.createObjectStore(STORE_NAME, { keyPath: 'sessionId' })
+              }
+            }
+            request.onsuccess = () => resolve(request.result)
+            request.onerror = () => resolve(null)
+            request.onblocked = () => resolve(null)
+          } catch (error) {
+            resolve(null)
+          }
+        })
+        return dbPromise
+      }
+
+      const readRecord = (sessionId) => new Promise((resolve) => {
+        openDb().then((db) => {
+          if (!db) return resolve(null)
+          try {
+            const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(sessionId)
+            request.onsuccess = () => resolve(request.result || null)
+            request.onerror = () => resolve(null)
+          } catch (error) {
+            resolve(null)
+          }
+        })
+      })
+
+      const writeRecord = (sessionId, items) => new Promise((resolve) => {
+        openDb().then((db) => {
+          if (!db) return resolve(false)
+          try {
+            const tx = db.transaction(STORE_NAME, 'readwrite')
+            tx.objectStore(STORE_NAME).put({ sessionId, items, updatedAt: Date.now() })
+            tx.oncomplete = () => resolve(true)
+            tx.onerror = () => resolve(false)
+            tx.onabort = () => resolve(false)
+          } catch (error) {
+            resolve(false)
+          }
+        })
+      })
+
+      const deleteRecord = (sessionId) => new Promise((resolve) => {
+        openDb().then((db) => {
+          if (!db) return resolve(false)
+          try {
+            const tx = db.transaction(STORE_NAME, 'readwrite')
+            tx.objectStore(STORE_NAME).delete(sessionId)
+            tx.oncomplete = () => resolve(true)
+            tx.onerror = () => resolve(false)
+          } catch (error) {
+            resolve(false)
+          }
+        })
+      })
+
+      const getSessionId = () => {
+        try {
+          const raw = localStorage.getItem('dsh.sessions.current')
+          if (raw) {
+            const parsed = JSON.parse(raw)
+            if (parsed && parsed.sessionId) return parsed.sessionId
+          }
+        } catch (error) { /* 忽略 */ }
+        const row = document.querySelector('[data-row-key^="session:"][aria-selected="true"]')
+        return row ? (row.getAttribute('data-row-key') || '').slice('session:'.length) : ''
+      }
+
+      const appendFiles = async (fileList) => {
+        const files = Array.from(fileList || [])
+        if (files.length === 0) return
+        const sessionId = getSessionId()
+        if (!sessionId) return
+        const record = await readRecord(sessionId)
+        const items = record && Array.isArray(record.items) ? record.items.slice() : []
+        for (const file of files) {
+          items.push({
+            name: file.name || 'attachment',
+            type: file.type || '',
+            lastModified: file.lastModified || 0,
+            blob: file
+          })
+        }
+        await writeRecord(sessionId, items)
+      }
+
+      document.addEventListener('paste', (event) => {
+        if (restoringPaste) return
+        const files = event.clipboardData && event.clipboardData.files
+        if (files && files.length > 0) void appendFiles(files)
+      }, true)
+      document.addEventListener('drop', (event) => {
+        const files = event.dataTransfer && event.dataTransfer.files
+        if (files && files.length > 0) void appendFiles(files)
+      }, true)
+      document.addEventListener('change', (event) => {
+        const target = event.target
+        if (target && target.type === 'file' && target.files && target.files.length > 0) void appendFiles(target.files)
+      }, true)
+
+      const restoredSessions = new Set()
+      let restoring = false
+
+      const tryRestore = async () => {
+        if (restoring) return
+        const sessionId = getSessionId()
+        if (!sessionId || restoredSessions.has(sessionId)) return
+        const editor = document.querySelector('[contenteditable="true"][role="textbox"]')
+        if (!editor) return
+        restoring = true
+        try {
+          const record = await readRecord(sessionId)
+          if (!record || !Array.isArray(record.items) || record.items.length === 0) return
+          const rail = document.querySelector('[aria-label="待发送附件"]')
+          if (rail && rail.childElementCount > 0) {
+            restoredSessions.add(sessionId)
+            return
+          }
+          const dataTransfer = new DataTransfer()
+          for (const item of record.items) {
+            const file = new File([item.blob], item.name || 'attachment', {
+              type: item.type || '',
+              lastModified: item.lastModified || Date.now()
+            })
+            dataTransfer.items.add(file)
+          }
+          restoringPaste = true
+          try {
+            editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dataTransfer, bubbles: true, cancelable: true }))
+          } finally {
+            restoringPaste = false
+          }
+          await new Promise((resolve) => setTimeout(resolve, 600))
+          const after = document.querySelector('[aria-label="待发送附件"]')
+          if (after && after.childElementCount > 0) restoredSessions.add(sessionId)
+        } finally {
+          restoring = false
+        }
+      }
+
+      // 附件已恢复后，把 DSH 那条「部分草稿附件已失效」的安抚提示清掉，避免误导。
+      const removeStaleNotice = () => {
+        const nodes = [...document.querySelectorAll('span, div, p')].filter((element) =>
+          element.children.length === 0 && /部分草稿附件已失效|Some draft attachments are no longer available/.test(element.textContent || ''))
+        for (const node of nodes) {
+          const toast = node.closest('[class*="toast"]') || node.parentElement
+          if (toast) toast.style.display = 'none'
+        }
+      }
+
+      const cleanup = async () => {
+        const sessionId = getSessionId()
+        if (!sessionId || !restoredSessions.has(sessionId)) return
+        const rail = document.querySelector('[aria-label="待发送附件"]')
+        if (rail && rail.childElementCount > 0) {
+          removeStaleNotice()
+          return
+        }
+        restoredSessions.delete(sessionId)
+        await deleteRecord(sessionId)
+      }
+
+      setInterval(() => { void tryRestore(); void cleanup() }, 700)
+      void tryRestore()
+    }
+
     function apply(ctx) {
       installPanelStyles()
       const form = ctx.configForms.get(NS)
@@ -1182,6 +1402,8 @@ window.__ModuleLoader__.load({
       startQuestionCache(() => runtimeConfig)
       startSubagentModelBadge(ctx, () => runtimeConfig, loadModels)
       installModelMenuPlacement()
+      installQuoteBelowSelection()
+      installDraftAttachmentPersistence()
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
