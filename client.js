@@ -409,7 +409,10 @@ window.__ModuleLoader__.load({
     }
 
     function decorateLangIcons(cfg) {
-      if (!cfg.langEnabled) return
+      if (!cfg.langEnabled) {
+        document.querySelectorAll('img[data-dsh-lang-icon]').forEach((node) => node.remove())
+        return
+      }
       const tools = Array.isArray(cfg.langTools) ? cfg.langTools : []
       tools.forEach((tool) => {
         document.querySelectorAll('[data-tool="' + tool + '"]').forEach((row) => {
@@ -689,17 +692,9 @@ window.__ModuleLoader__.load({
           h('h1', { className: 'nan-title' }, '楠'),
           h('p', { className: 'nan-sub' }, 'DSH 增强套件：所有功能默认开启，改完即时生效，配置跟着账号跨设备同步。')),
 
-        h(Section, { title: '功能开关', desc: '关掉后对应功能立刻停止，重新打开无需刷新页面（URL 兼容补丁除外，需要刷新一次）。' },
+        h(Section, { title: '功能开关', desc: '这里只放没有单独设置卡片的功能；其他功能开关在各自卡片里。关闭后对应功能立刻停止。' },
           h(Row, { title: '回车换行', desc: '开启后 Enter 换行，Ctrl / Cmd + Enter 发送，发送按钮照常可用。' },
             h(Switch, { checked: !!cfg.enterNewline, label: '回车换行', onChange: (v) => set('enterNewline', v) })),
-          h(Row, { title: '工具行配色', desc: '按 Codex 的分层风格给写入 / 编辑行上色。' },
-            h(Switch, { checked: !!cfg.colorsEnabled, label: '工具行配色', onChange: (v) => set('colorsEnabled', v) })),
-          h(Row, { title: '文件语言图标', desc: '在文件名前显示按扩展名匹配的语言图标。' },
-            h(Switch, { checked: !!cfg.langEnabled, label: '文件语言图标', onChange: (v) => set('langEnabled', v) })),
-          h(Row, { title: '提问卡片缓存', desc: '刷新页面后自动恢复还没提交的作答进度。' },
-            h(Switch, { checked: !!cfg.qcacheEnabled, label: '提问卡片缓存', onChange: (v) => set('qcacheEnabled', v) })),
-          h(Row, { title: '切后台刷新', desc: '手机切后台再回来，页面卡在「载入历史…」时自动刷新。' },
-            h(Switch, { checked: !!cfg.refreshEnabled, label: '切后台刷新', onChange: (v) => set('refreshEnabled', v) })),
           h(Row, { title: 'URL.canParse 兼容', desc: 'iOS Safari 16.x 缺少的 API，由 Host 在首页注入，关闭后需刷新页面。' },
             h(Switch, { checked: !!cfg.polyfillEnabled, label: 'URL.canParse 兼容', onChange: (v) => set('polyfillEnabled', v) })),
           h(Row, { title: '模型/思考参数胶囊', desc: '把输入框的模型按钮显示为「模型 · 思考等级」胶囊。' },
@@ -711,13 +706,7 @@ window.__ModuleLoader__.load({
           h(Row, { title: '草稿附件跨刷新保留', desc: '刷新页面后自动恢复未发送的草稿附件（粘贴 / 拖入 / 选择）。' },
             h(Switch, { checked: cfg.draftAttachmentsEnabled !== false, label: '草稿附件跨刷新保留', onChange: (v) => set('draftAttachmentsEnabled', v) })),
           h(Row, { title: '子智能体模型卡片', desc: '子智能体页面顶部显示当前模型与思考等级卡片。' },
-            h(Switch, { checked: cfg.subagentBadgeEnabled !== false, label: '子智能体模型卡片', onChange: (v) => set('subagentBadgeEnabled', v) })),
-          h(Row, { title: '子智能体模型（强制）', desc: '把配置写入 profile 的 cordis.patch.yml，重启 dsh 后新建的子智能体用指定模型。' },
-            h(Switch, { checked: !!cfg.subagentModelEnabled, label: '强制子智能体模型', onChange: (v) => set('subagentModelEnabled', v) })),
-          h(Row, { title: '子智能体自动切换', desc: '运行中的子智能体每 2 秒检查并切到指定模型，不需要重启 dsh。' },
-            h(Switch, { checked: cfg.subagentRunningSwitchEnabled !== false, label: '子智能体自动切换', onChange: (v) => set('subagentRunningSwitchEnabled', v) })),
-          h(Row, { title: '提示词注入', desc: '全局系统提示词注入，正文在下方「提示词注入」编辑。' },
-            h(Switch, { checked: cfg.promptEnabled !== false, label: '提示词注入', onChange: (v) => set('promptEnabled', v) }))),
+            h(Switch, { checked: cfg.subagentBadgeEnabled !== false, label: '子智能体模型卡片', onChange: (v) => set('subagentBadgeEnabled', v) }))),
 
         h(Section, { title: '子智能体模型（强制）', desc: '开启后把配置写入 profile 的 cordis.patch.yml，重启 dsh 后所有新建子智能体只能用这里选定的模型和思考等级；模型自己无法换模型。' },
           h(Row, { title: '启用', desc: '默认关闭；关闭后不写配置，子智能体沿用父对话的模型。' },
@@ -751,6 +740,8 @@ window.__ModuleLoader__.load({
         h(PromptInjectSection, { form, cfg }),
 
         h(Section, { title: '工具行配色', desc: '动作名、图标、路径、文件大小、+N / −N 都能单独调；亮色和暗色各一套。' },
+          h(Row, { title: '启用', desc: '关闭后不再给工具行上色，下方配色设置保留。' },
+            h(Switch, { checked: !!cfg.colorsEnabled, label: '工具行配色', onChange: (v) => set('colorsEnabled', v) })),
           h('div', { className: 'nan-row' },
             h('div', { className: 'nan-row-text' },
               h('div', { className: 'nan-row-title' }, '生效的工具'),
@@ -781,6 +772,8 @@ window.__ModuleLoader__.load({
               h(ColorGroup, { mode: 'dark', cfg, set })))),
 
         h(Section, { title: '文件语言图标', desc: 'ZCode 同款 Material Icon，按扩展名匹配；认不出的文件用通用文档图标。' },
+          h(Row, { title: '启用', desc: '关闭后隐藏文件名前的语言图标。' },
+            h(Switch, { checked: !!cfg.langEnabled, label: '文件语言图标', onChange: (v) => set('langEnabled', v) })),
           h('div', { className: 'nan-row' },
             h('div', { className: 'nan-row-text' },
               h('div', { className: 'nan-row-title' }, '生效的工具'),
@@ -792,11 +785,15 @@ window.__ModuleLoader__.load({
             h(TextField, { label: '垂直微调（CSS 值）', value: cfg.langAlign, placeholder: '-4px', onChange: (v) => set('langAlign', v) }))),
 
         h(Section, { title: '提问卡片缓存', desc: '按会话把作答进度存在浏览器本地，刷新后按原顺序回填。' },
+          h(Row, { title: '启用', desc: '关闭后不再保存和恢复提问卡片的作答进度。' },
+            h(Switch, { checked: !!cfg.qcacheEnabled, label: '提问卡片缓存', onChange: (v) => set('qcacheEnabled', v) })),
           h('div', { className: 'nan-grid' },
             h(NumberField, { label: '保留天数', value: cfg.qcacheExpireDays, min: 1, max: 365, step: 1, onChange: (v) => set('qcacheExpireDays', v) }),
             h(NumberField, { label: '每会话最多保留', value: cfg.qcacheMaxPerSession, min: 1, max: 200, step: 1, onChange: (v) => set('qcacheMaxPerSession', v) }))),
 
         h(Section, { title: '切后台刷新', desc: '后台停留超过阈值直接刷新；短停留但卡在「载入历史…」也会刷新。' },
+          h(Row, { title: '启用', desc: '关闭后不再自动刷新页面。' },
+            h(Switch, { checked: !!cfg.refreshEnabled, label: '切后台刷新', onChange: (v) => set('refreshEnabled', v) })),
           h('div', { className: 'nan-grid' },
             h(NumberField, { label: '后台停留阈值（秒）', value: cfg.hiddenThresholdSec, min: 5, max: 600, step: 5, onChange: (v) => set('hiddenThresholdSec', v) }),
             h(NumberField, { label: '卡住判定时长（秒）', value: cfg.stuckCheckSec, min: 1, max: 60, step: 1, onChange: (v) => set('stuckCheckSec', v) }),
