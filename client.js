@@ -1,16 +1,19 @@
 /**
  * 楠 · DSH 增强套件 — Web 客户端
  *
- * 侧边栏「楠」面板：六项功能的开关与全部可调参数都在这里改，
+ * 侧边栏「楠」面板：全部功能的开关与可调参数都在这里改，
  * 配置通过 DSH 的用户设置保存（跨设备同步，改完即时生效）。
  *
- * 六项功能：
+ * 功能：
  * 1. 工具调用行配色（Codex 分层风格，亮/暗各一套）
  * 2. 文件语言图标（ZCode 同款 Material Icon，按扩展名）
  * 3. Enter 换行、Ctrl/Cmd+Enter 发送
  * 4. 提问卡片作答缓存与刷新后恢复
  * 5. 切后台再回前台整页刷新
  * 6. URL.canParse / URL.parse 兼容（由 Host 端首页注入）
+ * 7. 子智能体模型（强制）
+ * 8. 子智能体模型显示
+ * 9. 提示词注入（原 dsh-prompt-inject）
  */
 window.__ModuleLoader__.load({
   id: 'dsh-nan-suite',
@@ -225,6 +228,9 @@ window.__ModuleLoader__.load({
       .nan-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
       .nan-note { margin-top: 6px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
       .nan-warn { color: var(--dsw-alias-state-error-primary); }
+      .nan-textarea { box-sizing: border-box; width: 100%; min-height: 280px; resize: vertical; padding: 10px 12px; margin-top: 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-overlay, transparent); color: inherit; font: inherit; font-size: 12px; line-height: 1.6; outline: none; }
+      .nan-textarea:focus { outline: 1px solid var(--dsw-alias-label-caption); outline-offset: 0; }
+      .nan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 
       /* ---- 移动端兼容：Safari 不支持 CSS Anchor Positioning 时的兜底 ----
          模型菜单和子智能体面板都靠 anchor()/position-anchor 定位；
@@ -709,6 +715,8 @@ window.__ModuleLoader__.load({
               h(ColorField, { label: '亮色主题', value: cfg.subagentBadgeLight, onChange: (v) => set('subagentBadgeLight', v) }),
               h(ColorField, { label: '暗色主题', value: cfg.subagentBadgeDark, onChange: (v) => set('subagentBadgeDark', v) })))),
 
+        h(PromptInjectSection, { form, cfg }),
+
         h(Section, { title: '工具行配色', desc: '动作名、图标、路径、文件大小、+N / −N 都能单独调；亮色和暗色各一套。' },
           h('div', { className: 'nan-row' },
             h('div', { className: 'nan-row-text' },
@@ -776,6 +784,85 @@ window.__ModuleLoader__.load({
           }, '恢复默认')))
     }
 
+    /** 「楠」面板里的提示词注入编辑区（原 dsh-prompt-inject 的整页编辑器合并而来）。 */
+    function PromptInjectSection({ form, cfg }) {
+      const hostContent = typeof cfg.promptContent === 'string' ? cfg.promptContent : ''
+      const enabled = cfg.promptEnabled !== false
+      const contentFile = typeof cfg.promptContentFile === 'string' ? cfg.promptContentFile : ''
+      const [draft, setDraft] = React.useState(hostContent)
+      const [dirty, setDirty] = React.useState(false)
+      const [busy, setBusy] = React.useState(false)
+      const [note, setNote] = React.useState('')
+
+      // 用户没改过草稿时，跟随 Host 的最新值（保存成功或重新读取后同步）。
+      React.useEffect(() => {
+        if (!dirty) setDraft(hostContent)
+      }, [hostContent, dirty])
+
+      const run = async (label, action) => {
+        if (busy) return false
+        setBusy(true)
+        setNote('正在' + label + '…')
+        try {
+          const ok = await action()
+          setNote(ok ? label + '成功，下一回合生效' : label + '被 Host 拒绝，已回读最新值')
+          return ok === true
+        } catch (error) {
+          setNote(label + '失败：' + String((error && error.message) || error))
+          return false
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const save = () => {
+        const text = draft
+        void run('保存', () => form.mutate([
+          { op: 'set', path: ['promptContent'], value: text },
+          { op: 'set', path: ['promptContentFile'], value: '' }
+        ])).then((ok) => { if (ok) setDirty(false) })
+      }
+
+      const toggle = () => {
+        void run(enabled ? '停用' : '启用', () => form.set('promptEnabled', !enabled))
+      }
+
+      const clear = () => {
+        setDraft('')
+        setDirty(false)
+        void run('清空', () => form.mutate([
+          { op: 'set', path: ['promptContent'], value: '' },
+          { op: 'set', path: ['promptContentFile'], value: '' }
+        ]))
+      }
+
+      const reload = () => {
+        setDraft(hostContent)
+        setDirty(false)
+        setNote('已按 Host 当前值重新读取')
+      }
+
+      return h(Section, { title: '提示词注入', desc: '一段全局系统提示词，当前会话、子代理、工作流都会带上；保存后下一回合生效。' },
+        h(Row, { title: '启用注入', desc: enabled ? '已启用' : '已停用' },
+          h(Switch, { checked: enabled, label: '启用提示词注入', onChange: toggle })),
+        contentFile ? h('p', { className: 'nan-note nan-warn' }, '当前配置还在读文件：' + contentFile + '。文件存在时它优先于这里的内容；点「保存」会改用内联正文并清空该字段。') : null,
+        h('textarea', {
+          className: 'nan-textarea',
+          value: draft,
+          spellCheck: false,
+          placeholder: '例如：回复尽量简短；代码注释用中文；不确定的事情先说不确定。',
+          onChange: (event) => { setDraft(event.target.value); setDirty(true); setNote('') }
+        }),
+        h('div', { className: 'nan-actions' },
+          h('button', { type: 'button', className: 'nan-btn', disabled: busy, onClick: save }, dirty ? '保存修改' : '保存'),
+          h('button', { type: 'button', className: 'nan-btn', disabled: busy, onClick: toggle }, enabled ? '停用注入' : '启用注入'),
+          h('button', { type: 'button', className: 'nan-btn', disabled: busy, onClick: clear }, '清空'),
+          h('button', { type: 'button', className: 'nan-btn', disabled: busy, onClick: reload }, '重新读取'),
+          h('span', { className: 'nan-note' }, draft.length + ' 字符' + (dirty ? '（有未保存的修改）' : ''))),
+        note ? h('p', { className: 'nan-note' }, note) : null,
+        h('p', { className: 'nan-note' }, '提示词存在 dsh-nan-suite 的配置里（promptContent）。想改成读文件，把 promptContentFile 指到某个 .md 即可，每回合重新读。'))
+    }
+
     function PanelIcon({ size }) {
       const edge = size || 16
       return h('svg', { width: edge, height: edge, viewBox: '0 0 24 24', 'aria-hidden': true },
@@ -823,7 +910,15 @@ window.__ModuleLoader__.load({
       subagentRunningSwitchEnabled: true,
       subagentBadgeLight: '#16A34A',
       subagentBadgeDark: '#22C55E',
-      polyfillEnabled: true
+      polyfillEnabled: true,
+      promptEnabled: true,
+      promptContent: '',
+      promptContentFile: '',
+      promptOrder: 10300,
+      promptComplete: false,
+      promptInterpolate: false,
+      promptTrim: true,
+      promptTool: true
     }
 
     /* ============================================================
@@ -970,25 +1065,26 @@ window.__ModuleLoader__.load({
             if (valueEl.textContent !== value) valueEl.textContent = value
             valueEl.style.color = color
           }
-          // 对话内的团队任务列表（TeamBoard）每行显示 owner 子智能体实际模型
-          const teamRows = Array.prototype.slice.call(document.querySelectorAll('[data-team-task]'))
+          // 对话内的团队任务列表（0.3.0 起是会话面板的 shared-tasks 活动）每行显示 owner 子智能体实际模型
+          const teamRows = Array.prototype.slice.call(
+            document.querySelectorAll('[data-session-panel-activities="shared-tasks"] [data-activity-row]')
+          )
           if (teamRows.length) {
             let tasks = []
             try {
-              const session = ctx.sessions.get(currentSessionId())
-              const team = session ? session.projections.faceOf('agentTeam').getSnapshot() : null
+              const list = ctx.sessions.list.getSnapshot()
+              const row = list && list.projectionsBySession ? list.projectionsBySession[currentSessionId()] : null
+              const team = row && row.values ? row.values.agentTeam : null
               tasks = team && Array.isArray(team.tasks) ? team.tasks : []
             } catch (error) {
               tasks = []
             }
             for (const row of teamRows) {
-              const taskId = row.getAttribute('data-team-task')
+              const taskId = row.getAttribute('data-activity-row')
               const task = tasks.find((item) => item && String(item.id) === taskId)
               const ownerId = task && task.ownerId ? task.ownerId : ''
               const selection = ownerId ? await readSelection(ownerId) : null
-              const button = row.querySelector('button')
-              if (!button) continue
-              let tag = button.querySelector('[data-nan-team-model]')
+              let tag = row.querySelector('[data-nan-team-model]')
               if (!selection) {
                 if (tag) tag.remove()
                 continue
@@ -998,7 +1094,7 @@ window.__ModuleLoader__.load({
                 tag = document.createElement('span')
                 tag.setAttribute('data-nan-team-model', '')
                 tag.style.cssText = 'margin-left:auto;flex:none;font-size:11px;line-height:16px;white-space:nowrap;'
-                button.appendChild(tag)
+                row.appendChild(tag)
               }
               if (tag.textContent !== text) tag.textContent = text
               tag.style.color = color
@@ -1019,8 +1115,8 @@ window.__ModuleLoader__.load({
       const place = () => {
         const buttons = [...document.querySelectorAll('[data-slot="conversation.input.model"] button')]
         if (buttons.length === 0) return
-        // 模型菜单通过 portal 挂在 body 下；按钮本身也带锚点变量，需要排除。
-        const menus = [...document.querySelectorAll('body > [style*="--dsh-model-anchor"]')]
+        // 0.3.0 的模型菜单被包在 portal 容器 DIV 内，不再一定是 body 的直接子元素。
+        const menus = [...document.querySelectorAll('[style*="--dsh-model-anchor"]')]
           .filter((node) => node.tagName !== 'BUTTON')
         for (const menu of menus) {
           const anchor = menu.style.getPropertyValue('--dsh-model-anchor')
@@ -1064,7 +1160,7 @@ window.__ModuleLoader__.load({
       installPanelStyles()
       const form = ctx.configForms.get(NS)
       const loadModels = async () => {
-        const response = await ctx.remote.session.modelCatalog()
+        const response = await ctx.remote.models.catalog()
         if (!response || response.ok !== true) {
           throw new Error(response && response.error && response.error.message ? response.error.message : '模型目录不可用')
         }
@@ -1724,7 +1820,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'configForms', 'sessions', 'remote', 'remote.session'],
+      inject: ['slots', 'configForms', 'sessions', 'remote', 'remote.models'],
       apply
     }
   }

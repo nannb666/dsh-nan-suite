@@ -1,7 +1,7 @@
 {
   "name": "dsh-nan-suite",
-  "version": "0.1.0",
-  "description": "楠 · DSH 增强套件：工具行配色、文件语言图标、Enter 换行、提问草稿恢复、切后台刷新、URL.canParse 兼容",
+  "version": "0.2.0",
+  "description": "楠 · DSH 增强套件：工具行配色、文件语言图标、Enter 换行、提问草稿恢复、切后台刷新、URL.canParse 兼容、提示词注入",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -40,14 +40,15 @@
   },
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.2-rc.5 <0.3.0"
+    "dsh": ">=0.3.0-rc.1 <0.4.0"
   },
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
     "theme",
     "tool-call",
-    "enter-newline"
+    "enter-newline",
+    "prompt-inject"
   ],
   "license": "MIT",
   "repository": {

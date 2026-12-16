@@ -64,6 +64,12 @@ iOS Safari 16.x 没有 `URL.canParse` / `URL.parse`，DSH 渲染聊天正文时�
 
 子智能体对话页输入框上方显示卡片，团队任务列表每行也显示该子智能体实际记录的模型和思考等级，颜色可按亮色/暗色主题配置。数据从会话的 `modelSelection` 投影读取，不是插件配置值。
 
+### 9. 提示词注入（原 dsh-prompt-inject 整合）
+
+「楠」面板里的文本域可以编辑一段全局系统提示词：当前会话、子代理、工作流都会带上它，保存后下一回合生效。支持启用 / 停用、清空、重新读取、字符统计、`promptContentFile` 文件模式（每回合重读文件），以及让模型自己读写这段提示词的 `prompt_inject` 工具。
+
+相关配置：`promptEnabled`、`promptContent`、`promptContentFile`、`promptOrder`（默认 10300）、`promptComplete`、`promptInterpolate`（默认关）、`promptTrim`、`promptTool`。
+
 ## 移动端适配
 
 - iOS Safari 不支持 CSS Anchor Positioning，模型/推理菜单和子智能体面板会错位（跑到左上角或页面最底部）。插件在不支持的环境里统一改成底部弹出、全宽、可滚动；
@@ -107,12 +113,13 @@ dsh plugin --profile web add /path/to/dsh-nan-suite
 | 提问卡片缓存 | 总开关、保留天数、每会话上限 |
 | 切后台刷新 | 总开关、后台停留阈值、卡住判定时长、轮询间隔 |
 | URL 兼容 | 总开关（改完刷新页面生效） |
+| 提示词注入 | 总开关、提示词正文、保存 / 清空 / 重新读取、字符数 |
 
 面板底部有「恢复默认」，一键回到出厂值。
 
 ## 兼容性
 
-- DSH `0.2.x`（Web 端；桌面版同一套 Web 客户端也能用）；
+- DSH `0.3.x`（Web 端；已在 0.3.0-rc.3 实测）；
 - 插件只改前端显示与交互，不改会话数据、不改模型请求；
 - 提问缓存、语言图标、配色依赖 DSH 当前的前端 DOM 结构（`data-tool`、`data-disclosure-header`、`.fileLink` 等），DSH 大版本升级后如果结构变化，需要更新插件。
 
