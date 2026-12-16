@@ -264,6 +264,10 @@ window.__ModuleLoader__.load({
         header [class*="tabs"]:has(> [data-conversation-tabs]) { width: 640px; min-width: 640px; }
       }
 
+    `
+
+    // 模型/思考参数胶囊的样式单独成表，方便从设置面板开关（关掉即恢复 DSH 原生模型按钮）。
+    const MODEL_CHIP_CSS = `
       /* 保留原生模型按钮和菜单锚点。两侧工具先占位，中间只分配剩余宽度。 */
       [data-composer-card] [class$="_row"]:has([data-slot="conversation.input.model"]) {
         column-gap: 8px;
@@ -328,6 +332,19 @@ window.__ModuleLoader__.load({
         margin-inline-end: 4px;
       }
     `
+
+    function applyModelChipStyle(cfg) {
+      const existing = document.querySelector('style[data-nan-model-chip]')
+      if (cfg.modelChipEnabled === false) {
+        if (existing) existing.remove()
+        return
+      }
+      if (existing) return
+      const style = document.createElement('style')
+      style.setAttribute('data-nan-model-chip', '1')
+      style.textContent = MODEL_CHIP_CSS
+      document.head.appendChild(style)
+    }
 
     // ---- 工具行配色 CSS ----
     function buildColorCss(cfg) {
@@ -673,18 +690,34 @@ window.__ModuleLoader__.load({
           h('p', { className: 'nan-sub' }, 'DSH 增强套件：所有功能默认开启，改完即时生效，配置跟着账号跨设备同步。')),
 
         h(Section, { title: '功能开关', desc: '关掉后对应功能立刻停止，重新打开无需刷新页面（URL 兼容补丁除外，需要刷新一次）。' },
+          h(Row, { title: '回车换行', desc: '开启后 Enter 换行，Ctrl / Cmd + Enter 发送，发送按钮照常可用。' },
+            h(Switch, { checked: !!cfg.enterNewline, label: '回车换行', onChange: (v) => set('enterNewline', v) })),
           h(Row, { title: '工具行配色', desc: '按 Codex 的分层风格给写入 / 编辑行上色。' },
             h(Switch, { checked: !!cfg.colorsEnabled, label: '工具行配色', onChange: (v) => set('colorsEnabled', v) })),
           h(Row, { title: '文件语言图标', desc: '在文件名前显示按扩展名匹配的语言图标。' },
             h(Switch, { checked: !!cfg.langEnabled, label: '文件语言图标', onChange: (v) => set('langEnabled', v) })),
-          h(Row, { title: 'Enter 换行', desc: '开启后 Enter 换行，Ctrl / Cmd + Enter 发送，发送按钮照常可用。' },
-            h(Switch, { checked: !!cfg.enterNewline, label: 'Enter 换行', onChange: (v) => set('enterNewline', v) })),
           h(Row, { title: '提问卡片缓存', desc: '刷新页面后自动恢复还没提交的作答进度。' },
             h(Switch, { checked: !!cfg.qcacheEnabled, label: '提问卡片缓存', onChange: (v) => set('qcacheEnabled', v) })),
           h(Row, { title: '切后台刷新', desc: '手机切后台再回来，页面卡在「载入历史…」时自动刷新。' },
             h(Switch, { checked: !!cfg.refreshEnabled, label: '切后台刷新', onChange: (v) => set('refreshEnabled', v) })),
           h(Row, { title: 'URL.canParse 兼容', desc: 'iOS Safari 16.x 缺少的 API，由 Host 在首页注入，关闭后需刷新页面。' },
-            h(Switch, { checked: !!cfg.polyfillEnabled, label: 'URL.canParse 兼容', onChange: (v) => set('polyfillEnabled', v) }))),
+            h(Switch, { checked: !!cfg.polyfillEnabled, label: 'URL.canParse 兼容', onChange: (v) => set('polyfillEnabled', v) })),
+          h(Row, { title: '模型/思考参数胶囊', desc: '把输入框的模型按钮显示为「模型 · 思考等级」胶囊。' },
+            h(Switch, { checked: cfg.modelChipEnabled !== false, label: '模型/思考参数胶囊', onChange: (v) => set('modelChipEnabled', v) })),
+          h(Row, { title: '模型菜单上移', desc: '模型菜单在输入框上方右对齐展开，不挡输入框。' },
+            h(Switch, { checked: cfg.modelMenuPlacementEnabled !== false, label: '模型菜单上移', onChange: (v) => set('modelMenuPlacementEnabled', v) })),
+          h(Row, { title: '引用文本下移', desc: '选中文字后，「引用文本」按钮显示在选区下方。' },
+            h(Switch, { checked: cfg.quoteBelowEnabled !== false, label: '引用文本下移', onChange: (v) => set('quoteBelowEnabled', v) })),
+          h(Row, { title: '草稿附件跨刷新保留', desc: '刷新页面后自动恢复未发送的草稿附件（粘贴 / 拖入 / 选择）。' },
+            h(Switch, { checked: cfg.draftAttachmentsEnabled !== false, label: '草稿附件跨刷新保留', onChange: (v) => set('draftAttachmentsEnabled', v) })),
+          h(Row, { title: '子智能体模型卡片', desc: '子智能体页面顶部显示当前模型与思考等级卡片。' },
+            h(Switch, { checked: cfg.subagentBadgeEnabled !== false, label: '子智能体模型卡片', onChange: (v) => set('subagentBadgeEnabled', v) })),
+          h(Row, { title: '子智能体模型（强制）', desc: '把配置写入 profile 的 cordis.patch.yml，重启 dsh 后新建的子智能体用指定模型。' },
+            h(Switch, { checked: !!cfg.subagentModelEnabled, label: '强制子智能体模型', onChange: (v) => set('subagentModelEnabled', v) })),
+          h(Row, { title: '子智能体自动切换', desc: '运行中的子智能体每 2 秒检查并切到指定模型，不需要重启 dsh。' },
+            h(Switch, { checked: cfg.subagentRunningSwitchEnabled !== false, label: '子智能体自动切换', onChange: (v) => set('subagentRunningSwitchEnabled', v) })),
+          h(Row, { title: '提示词注入', desc: '全局系统提示词注入，正文在下方「提示词注入」编辑。' },
+            h(Switch, { checked: cfg.promptEnabled !== false, label: '提示词注入', onChange: (v) => set('promptEnabled', v) }))),
 
         h(Section, { title: '子智能体模型（强制）', desc: '开启后把配置写入 profile 的 cordis.patch.yml，重启 dsh 后所有新建子智能体只能用这里选定的模型和思考等级；模型自己无法换模型。' },
           h(Row, { title: '启用', desc: '默认关闭；关闭后不写配置，子智能体沿用父对话的模型。' },
@@ -757,10 +790,6 @@ window.__ModuleLoader__.load({
             h(NumberField, { label: '图标大小（px）', value: cfg.langSize, min: 10, max: 32, step: 1, onChange: (v) => set('langSize', v) }),
             h(NumberField, { label: '与文件名间距（px）', value: cfg.langGap, min: 0, max: 16, step: 1, onChange: (v) => set('langGap', v) }),
             h(TextField, { label: '垂直微调（CSS 值）', value: cfg.langAlign, placeholder: '-4px', onChange: (v) => set('langAlign', v) }))),
-
-        h(Section, { title: '回车换行', desc: 'DSH 原生是 Enter 发送、Shift+Enter 换行；这里改成 Enter 换行、Ctrl / Cmd + Enter 发送。' },
-          h(Row, { title: '启用', desc: '输入法选词过程中的 Enter 不受影响。' },
-            h(Switch, { checked: !!cfg.enterNewline, label: '启用回车换行', onChange: (v) => set('enterNewline', v) }))),
 
         h(Section, { title: '提问卡片缓存', desc: '按会话把作答进度存在浏览器本地，刷新后按原顺序回填。' },
           h('div', { className: 'nan-grid' },
@@ -911,6 +940,11 @@ window.__ModuleLoader__.load({
       subagentBadgeLight: '#16A34A',
       subagentBadgeDark: '#22C55E',
       polyfillEnabled: true,
+      modelChipEnabled: true,
+      modelMenuPlacementEnabled: true,
+      quoteBelowEnabled: true,
+      draftAttachmentsEnabled: true,
+      subagentBadgeEnabled: true,
       promptEnabled: true,
       promptContent: '',
       promptContentFile: '',
@@ -1019,6 +1053,10 @@ window.__ModuleLoader__.load({
           const lineage = document.querySelector('[data-slot="conversation.session.header.lineage"]')
           const action = lineage ? lineage.querySelector('[data-subagent-action]') : null
           const existing = document.querySelector('[data-nan-subagent-model]')
+          if (getConfig().subagentBadgeEnabled === false) {
+            if (existing) existing.remove()
+            return
+          }
           if (!lineage || !action) {
             if (existing) existing.remove()
             return
@@ -1111,7 +1149,8 @@ window.__ModuleLoader__.load({
     }
 
     // ---- 模型菜单：在输入框上方展开，右对齐模型按钮，宽度按内容自适应 ----
-    function installModelMenuPlacement() {
+    function installModelMenuPlacement(getConfig) {
+      const placedProps = ['position', 'top', 'bottom', 'left', 'right', 'align-self', 'justify-self', 'width', 'max-width', 'max-height']
       const place = () => {
         const buttons = [...document.querySelectorAll('[data-slot="conversation.input.model"] button')]
         if (buttons.length === 0) return
@@ -1119,6 +1158,10 @@ window.__ModuleLoader__.load({
         const menus = [...document.querySelectorAll('[style*="--dsh-model-anchor"]')]
           .filter((node) => node.tagName !== 'BUTTON')
         for (const menu of menus) {
+          if (getConfig().modelMenuPlacementEnabled === false) {
+            for (const name of placedProps) menu.style.removeProperty(name)
+            continue
+          }
           const anchor = menu.style.getPropertyValue('--dsh-model-anchor')
           const button = buttons.find((item) => anchor !== '' && item.style.getPropertyValue('--dsh-model-anchor') === anchor) || buttons[0]
           const card = button.closest('[data-composer-card]')
@@ -1157,11 +1200,16 @@ window.__ModuleLoader__.load({
     }
 
     // ---- 「引用文本」悬浮条：DSH 原本优先放选区上方，这里改放选区下方 ----
-    function installQuoteBelowSelection() {
+    function installQuoteBelowSelection(getConfig) {
       let lastTransform = ''
       const adjust = () => {
         const surface = document.querySelector('[data-text-interaction-surface]')
-        if (!surface || surface.style.visibility !== 'visible') return
+        if (!surface) return
+        if (getConfig().quoteBelowEnabled === false) {
+          if (lastTransform !== '') { surface.style.transform = ''; lastTransform = '' }
+          return
+        }
+        if (surface.style.visibility !== 'visible') return
         const selection = window.getSelection()
         if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return
         const rect = selection.getRangeAt(0).getBoundingClientRect()
@@ -1197,8 +1245,9 @@ window.__ModuleLoader__.load({
 
     // ---- 草稿附件跨刷新保留：DSH 的草稿附件只在内存里，刷新就丢 ----
     // 把粘贴/拖入/选择的附件存进 IndexedDB，刷新后重新派发一次粘贴事件补回输入框。
-    function installDraftAttachmentPersistence() {
+    function installDraftAttachmentPersistence(getConfig) {
       if (typeof indexedDB === 'undefined') return
+      const enabled = () => getConfig().draftAttachmentsEnabled !== false
       const DB_NAME = 'dsh-nan-suite-draft-files'
       const STORE_NAME = 'drafts'
       let dbPromise = null
@@ -1279,6 +1328,7 @@ window.__ModuleLoader__.load({
       }
 
       const appendFiles = async (fileList) => {
+        if (!enabled()) return
         const files = Array.from(fileList || [])
         if (files.length === 0) return
         const sessionId = getSessionId()
@@ -1314,6 +1364,7 @@ window.__ModuleLoader__.load({
       let restoring = false
 
       const tryRestore = async () => {
+        if (!enabled()) return
         if (restoring) return
         const sessionId = getSessionId()
         if (!sessionId || restoredSessions.has(sessionId)) return
@@ -1361,6 +1412,7 @@ window.__ModuleLoader__.load({
       }
 
       const cleanup = async () => {
+        if (!enabled()) return
         const sessionId = getSessionId()
         if (!sessionId || !restoredSessions.has(sessionId)) return
         const rail = document.querySelector('[aria-label="待发送附件"]')
@@ -1392,6 +1444,7 @@ window.__ModuleLoader__.load({
         runtimeConfig = form.getSnapshot().value || {}
         applyColorCss(runtimeConfig)
         decorateLangIcons(runtimeConfig)
+        applyModelChipStyle(runtimeConfig)
       }
       form.subscribe(sync)
       sync()
@@ -1401,9 +1454,9 @@ window.__ModuleLoader__.load({
       installRefresh(() => runtimeConfig)
       startQuestionCache(() => runtimeConfig)
       startSubagentModelBadge(ctx, () => runtimeConfig, loadModels)
-      installModelMenuPlacement()
-      installQuoteBelowSelection()
-      installDraftAttachmentPersistence()
+      installModelMenuPlacement(() => runtimeConfig)
+      installQuoteBelowSelection(() => runtimeConfig)
+      installDraftAttachmentPersistence(() => runtimeConfig)
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',

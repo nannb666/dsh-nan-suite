@@ -268,6 +268,13 @@ export const Config = z.object({
   // ---- URL.canParse 兼容补丁 ----
   polyfillEnabled: z.boolean().default(true).volatile(),
 
+  // ---- 界面增强开关 ----
+  modelChipEnabled: z.boolean().default(true).volatile(),
+  modelMenuPlacementEnabled: z.boolean().default(true).volatile(),
+  quoteBelowEnabled: z.boolean().default(true).volatile(),
+  draftAttachmentsEnabled: z.boolean().default(true).volatile(),
+  subagentBadgeEnabled: z.boolean().default(true).volatile(),
+
   // ---- 提示词注入（原 dsh-prompt-inject 整合） ----
   promptEnabled: z.boolean().default(true).volatile(),
   promptContent: z.string().default('').volatile(),
