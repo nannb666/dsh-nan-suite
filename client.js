@@ -572,11 +572,28 @@ window.__ModuleLoader__.load({
     }
 
     function NumberField({ label, value, min, max, step, onChange }) {
+      // 输入中保留原始文本（包括 "0."），否则受控 value 会因 Number('') 变 0 而打断输入。
+      const [text, setText] = React.useState(value === undefined || value === null ? '' : String(value))
+      const editing = React.useRef(false)
+      React.useEffect(() => {
+        if (!editing.current) setText(value === undefined || value === null ? '' : String(value))
+      }, [value])
       return h(Field, { label }, h('input', {
-        type: 'number', className: 'nan-input', value, min, max, step,
+        type: 'text',
+        inputMode: Number(step) < 1 ? 'decimal' : 'numeric',
+        className: 'nan-input',
+        value: text,
+        spellCheck: false,
+        onFocus: () => { editing.current = true },
+        onBlur: () => {
+          editing.current = false
+          setText(value === undefined || value === null ? '' : String(value))
+        },
         onChange: (event) => {
-          const next = Number(event.target.value)
-          if (Number.isFinite(next)) onChange(next)
+          const raw = event.target.value
+          setText(raw)
+          const next = Number(raw)
+          if (raw.trim() !== '' && Number.isFinite(next)) onChange(next)
         }
       }))
     }
@@ -686,7 +703,14 @@ window.__ModuleLoader__.load({
       }
       const fmtK = (n) => (n / 1000).toFixed(1) + 'k（' + n + '）'
       const selectedWindow = contextWindows[selectedKey]
-      const preview = selectedWindow ? Math.floor(Math.min(selectedWindow * Number(ratio), selectedWindow - Number(headroom))) : null
+      const ratioNumber = Number(ratio)
+      const headroomNumber = Number(headroom)
+      const byRatio = selectedWindow && Number.isFinite(ratioNumber) ? Math.floor(selectedWindow * ratioNumber) : null
+      const byHeadroom = selectedWindow && Number.isFinite(headroomNumber) ? Math.floor(selectedWindow - headroomNumber) : null
+      const preview = byRatio === null || byHeadroom === null ? null : Math.min(byRatio, byHeadroom)
+      const previewText = selectedWindow
+        ? '该模型 contextWindow=' + selectedWindow + '：窗口×比例 = ' + (byRatio === null ? '—' : byRatio) + '，窗口−余量 = ' + (byHeadroom === null ? '—' : byHeadroom) + ' → 取小 ≈ ' + (preview === null ? '—' : fmtK(preview))
+        : (selectedKey ? '该模型未在 llm-pi-ai 配置里设置 contextWindow，无法估算' : '选择模型后显示估算阈值')
       return h(Section, { title: '模型压缩阈值', desc: '写 preset-standard 的 compaction-basic.modelPolicies；未设置时用 DSH 全局默认（thresholdRatio 0.8 / headroomTokens 65536）。估算时输出预留按 0。' },
         policies.length === 0
           ? h('p', { className: 'nan-note' }, '暂无模型专用策略（全局默认）。')
@@ -711,7 +735,7 @@ window.__ModuleLoader__.load({
           h(NumberField, { label: '摘要上限 maxTokens', value: maxTokens, min: 1, max: 200000, step: 1000, onChange: (v) => setMaxTokens(v) })),
         h('div', { className: 'nan-actions' },
           h('button', { type: 'button', className: 'nan-btn', onClick: save }, '添加 / 更新策略'),
-          h('span', { className: 'nan-note' }, selectedWindow ? ('该模型 contextWindow=' + selectedWindow + '，当前输入估算阈值 ≈ ' + fmtK(preview)) : '选择模型后显示估算阈值')),
+          h('span', { className: 'nan-note' }, previewText)),
         h('p', { className: 'nan-note' }, '阈值公式：floor(min(contextWindow × thresholdRatio, contextWindow − 输出预留 − headroomTokens))；这里输出预留按 0 估算。'))
     }
 
