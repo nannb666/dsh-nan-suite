@@ -1546,7 +1546,25 @@ window.__ModuleLoader__.load({
       void tryRestore()
     }
 
+    /** 设计台在手机上默认「多设备」并排（多个 iframe），iOS WebKit 内存小会整页崩；把没有显式选过的 ddp-multi:* 默认当 off。 */
+    function patchDesignStudioMobileMulti() {
+      try {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+        if (!window.matchMedia('(pointer: coarse) and (hover: none)').matches || window.innerWidth > 1023) return
+        const proto = window.Storage && window.Storage.prototype
+        if (!proto || proto.__nanDesignMultiPatched) return
+        const originalGet = proto.getItem
+        proto.getItem = function (key) {
+          const value = originalGet.call(this, key)
+          if (value === null && typeof key === 'string' && key.startsWith('ddp-multi:')) return 'off'
+          return value
+        }
+        proto.__nanDesignMultiPatched = true
+      } catch (error) { /* 忽略 */ }
+    }
+
     function apply(ctx) {
+      patchDesignStudioMobileMulti()
       installPanelStyles()
       const form = ctx.configForms.get(NS)
       const contextForm = ctx.configForms.get('llm-pi-ai')
