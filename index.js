@@ -292,7 +292,11 @@ export const Config = z.object({
   subagentEffort: z.string().default('').volatile(),
   subagentRunningSwitchEnabled: z.boolean().default(true).volatile(),
   subagentBadgeLight: z.string().default('#16A34A').volatile(),
-  subagentBadgeDark: z.string().default('#22C55E').volatile()
+  subagentBadgeDark: z.string().default('#22C55E').volatile(),
+
+  // ---- 模型压缩阈值（compaction-basic 的 modelPolicies） ----
+  // JSON：[{ provider, model, thresholdRatio?, headroomTokens?, maxTokens? }]
+  compactionPolicies: z.string().default('').volatile()
 })
 
 /**
@@ -352,6 +356,29 @@ export function apply(ctx, config) {
       const provider = config.subagentProvider.get()
       const model = config.subagentModel.get()
       const effort = config.subagentEffort.get()
+      // 模型压缩阈值：JSON 字符串，写入 preset-standard 的 compaction-basic.modelPolicies。
+      let compactionManaged = false
+      let compactionPolicies = []
+      try {
+        const rawCompaction = config.compactionPolicies.get()
+        if (typeof rawCompaction === 'string' && rawCompaction.trim() !== '') {
+          const parsed = JSON.parse(rawCompaction)
+          if (Array.isArray(parsed)) {
+            compactionManaged = true
+            compactionPolicies = parsed
+              .filter((item) => item && typeof item.provider === 'string' && item.provider !== '' && typeof item.model === 'string' && item.model !== '')
+              .map((item) => ({
+                provider: item.provider,
+                model: item.model,
+                ...(typeof item.thresholdRatio === 'number' ? { thresholdRatio: item.thresholdRatio } : {}),
+                ...(typeof item.headroomTokens === 'number' ? { headroomTokens: item.headroomTokens } : {}),
+                ...(typeof item.maxTokens === 'number' ? { maxTokens: item.maxTokens } : {})
+              }))
+          }
+        }
+      } catch (error) {
+        child.logger.warn('nan-suite: invalid compactionPolicies JSON: %s', error && error.message ? error.message : error)
+      }
       applying = true
       try {
         const row = child.configEditor.configuration().find((item) => item.entry && item.entry.options && item.entry.options.id === 'preset-standard')
@@ -360,6 +387,20 @@ export function apply(ctx, config) {
         if (!Array.isArray(current.plugins)) return
         let changed = false
         const plugins = current.plugins.map((plugin) => {
+          if (compactionManaged && plugin && plugin.id === 'compaction' && Array.isArray(plugin.config)) {
+            const configs = plugin.config.map((tool) => {
+              if (!tool || tool.id !== 'compaction-basic') return tool
+              const configValue = tool.config || {}
+              const existing = Array.isArray(configValue.modelPolicies) ? configValue.modelPolicies : []
+              if (JSON.stringify(existing) === JSON.stringify(compactionPolicies)) return tool
+              const next = { ...configValue }
+              if (compactionPolicies.length > 0) next.modelPolicies = compactionPolicies
+              else delete next.modelPolicies
+              changed = true
+              return { ...tool, config: next }
+            })
+            return { ...plugin, config: configs }
+          }
           if (!plugin || plugin.id !== 'delegation' || !Array.isArray(plugin.config)) return plugin
           const configs = plugin.config.map((tool) => {
             if (!tool || (tool.id !== 'tool-subagent' && tool.id !== 'tool-subagent-fork')) return tool
@@ -388,7 +429,7 @@ export function apply(ctx, config) {
         })
         if (!changed) return
         await child.configEditor.edit(row.entry, (configValue) => ({ ...configValue, plugins }))
-        child.logger.info('nan-suite: updated preset-standard subagent agentOptions')
+        child.logger.info('nan-suite: updated preset-standard settings')
       } catch (error) {
         child.logger.warn('nan-suite: update preset-standard failed: %s', error && error.message ? error.message : error)
       } finally {

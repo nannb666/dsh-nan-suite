@@ -637,8 +637,102 @@ window.__ModuleLoader__.load({
         ))
     }
 
-    function Panel({ form, loadModels }) {
+    /** 「楠」面板的模型压缩阈值卡片：读写 dsh-nan-suite 的 compactionPolicies，并显示估算阈值。 */
+    function CompactionPolicySection({ form, cfg, catalog, contextWindows }) {
+      let policies = []
+      try {
+        const raw = typeof cfg.compactionPolicies === 'string' ? cfg.compactionPolicies.trim() : ''
+        const parsed = raw === '' ? [] : JSON.parse(raw)
+        if (Array.isArray(parsed)) policies = parsed
+      } catch (error) { policies = [] }
+      const [provider, setProvider] = React.useState('')
+      const [model, setModel] = React.useState('')
+      const [ratio, setRatio] = React.useState('0.8')
+      const [headroom, setHeadroom] = React.useState('65536')
+      const [maxTokens, setMaxTokens] = React.useState('65536')
+      const selectedKey = provider && model ? provider + '::' + model : ''
+      const modelOptions = []
+      if (catalog && catalog.groups) {
+        catalog.groups.forEach((group) => group.models.forEach((item) => modelOptions.push({ value: group.id + '::' + item.id, label: group.name + ' / ' + item.name })))
+      }
+      const pickModel = (value) => {
+        if (!value) { setProvider(''); setModel(''); return }
+        const parts = value.split('::')
+        const nextModel = parts.slice(1).join('::')
+        setProvider(parts[0]); setModel(nextModel)
+        const existing = policies.find((item) => item.provider === parts[0] && item.model === nextModel)
+        if (existing) {
+          setRatio(String(existing.thresholdRatio === undefined ? 0.8 : existing.thresholdRatio))
+          setHeadroom(String(existing.headroomTokens === undefined ? 65536 : existing.headroomTokens))
+          setMaxTokens(String(existing.maxTokens === undefined ? 65536 : existing.maxTokens))
+        } else {
+          setRatio('0.8'); setHeadroom('65536'); setMaxTokens('65536')
+        }
+      }
+      const save = () => {
+        if (!provider || !model) return
+        const next = policies.filter((item) => !(item.provider === provider && item.model === model))
+        next.push({ provider, model, thresholdRatio: Number(ratio), headroomTokens: Number(headroom), maxTokens: Number(maxTokens) })
+        void form.set('compactionPolicies', JSON.stringify(next))
+      }
+      const remove = (item) => {
+        void form.set('compactionPolicies', JSON.stringify(policies.filter((p) => !(p.provider === item.provider && p.model === item.model))))
+      }
+      const thresholdOf = (item, contextWindow) => {
+        if (!Number.isFinite(contextWindow)) return null
+        const r = Number.isFinite(item.thresholdRatio) ? item.thresholdRatio : 0.8
+        const h = Number.isFinite(item.headroomTokens) ? item.headroomTokens : 65536
+        return Math.floor(Math.min(contextWindow * r, contextWindow - h))
+      }
+      const fmtK = (n) => (n / 1000).toFixed(1) + 'k（' + n + '）'
+      const selectedWindow = contextWindows[selectedKey]
+      const preview = selectedWindow ? Math.floor(Math.min(selectedWindow * Number(ratio), selectedWindow - Number(headroom))) : null
+      return h(Section, { title: '模型压缩阈值', desc: '写 preset-standard 的 compaction-basic.modelPolicies；未设置时用 DSH 全局默认（thresholdRatio 0.8 / headroomTokens 65536）。估算时输出预留按 0。' },
+        policies.length === 0
+          ? h('p', { className: 'nan-note' }, '暂无模型专用策略（全局默认）。')
+          : h('div', null, policies.map((item) => {
+            const w = contextWindows[item.provider + '::' + item.model]
+            const t = thresholdOf(item, w)
+            return h('div', { className: 'nan-row', key: item.provider + '::' + item.model },
+              h('div', { className: 'nan-row-text' },
+                h('div', { className: 'nan-row-title' }, item.provider + ' / ' + item.model),
+                h('div', { className: 'nan-row-desc' }, '阈值 ' + (t === null ? '（缺 contextWindow）' : '≈ ' + fmtK(t)) + ' · 比例 ' + (item.thresholdRatio === undefined ? 0.8 : item.thresholdRatio) + ' · 余量 ' + (item.headroomTokens === undefined ? 65536 : item.headroomTokens) + ' · maxTokens ' + (item.maxTokens === undefined ? 65536 : item.maxTokens)),
+                h('div', { className: 'nan-row-desc' }, w ? '上下文窗口：' + w : '上下文窗口：未在 llm-pi-ai 配置里找到')),
+              h('button', { type: 'button', className: 'nan-btn', onClick: () => remove(item) }, '移除'))
+          })),
+        h('div', { className: 'nan-grid' },
+          h('label', { className: 'nan-field' },
+            h('span', { className: 'nan-field-label' }, '模型'),
+            h('select', { className: 'nan-input', value: selectedKey, onChange: (event) => pickModel(event.target.value) },
+              h('option', { value: '' }, catalog ? '请选择模型' : '正在读取模型列表…'),
+              modelOptions.map((option) => h('option', { key: option.value, value: option.value }, option.label)))),
+          h(NumberField, { label: '阈值比例 thresholdRatio', value: ratio, min: 0, max: 1, step: 0.01, onChange: (v) => setRatio(v) }),
+          h(NumberField, { label: '余量 headroomTokens', value: headroom, min: 0, max: 500000, step: 1000, onChange: (v) => setHeadroom(v) }),
+          h(NumberField, { label: '摘要上限 maxTokens', value: maxTokens, min: 1, max: 200000, step: 1000, onChange: (v) => setMaxTokens(v) })),
+        h('div', { className: 'nan-actions' },
+          h('button', { type: 'button', className: 'nan-btn', onClick: save }, '添加 / 更新策略'),
+          h('span', { className: 'nan-note' }, selectedWindow ? ('该模型 contextWindow=' + selectedWindow + '，当前输入估算阈值 ≈ ' + fmtK(preview)) : '选择模型后显示估算阈值')),
+        h('p', { className: 'nan-note' }, '阈值公式：floor(min(contextWindow × thresholdRatio, contextWindow − 输出预留 − headroomTokens))；这里输出预留按 0 估算。'))
+    }
+
+    function Panel({ form, loadModels, contextForm }) {
       const cfg = useFormValue(form)
+      const contextCfg = useFormValue(contextForm) || {}
+      const contextWindows = React.useMemo(() => {
+        const map = {}
+        try {
+          const providers = contextCfg.providers || {}
+          Object.keys(providers).forEach((providerId) => {
+            const provider = providers[providerId] || {}
+            ;(provider.models || []).forEach((model) => {
+              if (model && model.id && Number.isFinite(model.contextWindow)) {
+                map[providerId + '::' + model.id] = model.contextWindow
+              }
+            })
+          })
+        } catch (error) { /* 忽略 */ }
+        return map
+      }, [contextCfg])
       const set = (field, value) => { void form.set(field, value) }
       const [catalog, setCatalog] = React.useState(null)
       const [catalogError, setCatalogError] = React.useState('')
@@ -738,6 +832,8 @@ window.__ModuleLoader__.load({
               h(ColorField, { label: '暗色主题', value: cfg.subagentBadgeDark, onChange: (v) => set('subagentBadgeDark', v) })))),
 
         h(PromptInjectSection, { form, cfg }),
+
+        h(CompactionPolicySection, { form, cfg, catalog, contextWindows }),
 
         h(Section, { title: '工具行配色', desc: '动作名、图标、路径、文件大小、+N / −N 都能单独调；亮色和暗色各一套。' },
           h(Row, { title: '启用', desc: '关闭后不再给工具行上色，下方配色设置保留。' },
@@ -942,6 +1038,7 @@ window.__ModuleLoader__.load({
       quoteBelowEnabled: true,
       draftAttachmentsEnabled: true,
       subagentBadgeEnabled: true,
+      compactionPolicies: '',
       promptEnabled: true,
       promptContent: '',
       promptContentFile: '',
@@ -1428,6 +1525,7 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       installPanelStyles()
       const form = ctx.configForms.get(NS)
+      const contextForm = ctx.configForms.get('llm-pi-ai')
       const loadModels = async () => {
         const response = await ctx.remote.models.catalog()
         if (!response || response.ok !== true) {
@@ -1458,7 +1556,7 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
         key: PANEL_ID,
-        inject: () => ({ form, loadModels })
+        inject: () => ({ form, loadModels, contextForm })
       }, Panel))
 
       ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
