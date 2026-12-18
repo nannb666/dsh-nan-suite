@@ -431,6 +431,13 @@ export function apply(ctx, config) {
         await child.configEditor.edit(row.entry, (configValue) => ({ ...configValue, plugins }))
         child.logger.info('nan-suite: updated preset-standard settings')
       } catch (error) {
+        if (String((error && error.message) || '').includes('HMR transactions cannot be nested')) {
+          // 在 HMR 重载上下文里注册的定时器会继承事务上下文，直接重试仍会嵌套失败。
+          const hmr = ctx.get('hmr')
+          const retry = () => { setTimeout(() => { void applyPresetDefaults() }, 800) }
+          if (hmr && hmr.executing && typeof hmr.executing.exit === 'function') hmr.executing.exit(retry)
+          else retry()
+        }
         child.logger.warn('nan-suite: update preset-standard failed: %s', error && error.message ? error.message : error)
       } finally {
         applying = false
